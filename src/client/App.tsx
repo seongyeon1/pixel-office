@@ -59,7 +59,6 @@ import { CoworkerAvatar as Avatar } from './components/CoworkerAvatar';
 import { TerminalHookSettings } from './components/TerminalQuestion';
 import { InteractionPanel } from './components/InteractionPanel';
 import { ProjectMap } from './overview/ProjectMap';
-import { compareFamilies, modelFamily, type ModelFamily } from './models/family';
 import { HarnessPanel } from './components/HarnessPanel';
 import { RecordsPage } from './records/RecordsPage';
 import type { ProjectWorker } from './overview/projects';
@@ -172,23 +171,9 @@ export function App() {
     (s) => s.projectPath === project?.root && s.automated,
   ).length;
   const automatedCount = observation.sessions.filter((s) => s.automated).length;
-  // Model families behind each provider: observed sessions of this repository, or the team setting.
-  const familiesOf = (id: Provider) => {
-    const list = observing
-      ? observedSessions.filter((s) => s.provider === id).map((s) => modelFamily(id, s.model))
-      : [modelFamily(id, actualTeam[id].model || 'default')];
-    const counted = new globalThis.Map<string, { family: ModelFamily; count: number }>();
-    for (const family of list) {
-      const hit = counted.get(family.key) ?? { family, count: 0 };
-      hit.count++;
-      counted.set(family.key, hit);
-    }
-    return [...counted.values()].sort((a, b) => compareFamilies(a.family, b.family));
-  };
   const retiredSessions = (observation.retired ?? []).filter(
     (s) => s.projectPath === project?.root,
   );
-  const observing = !runFocus && observedSessions.length > 0;
   const actualTeam = state.run?.team ?? team;
   const displayedMode = state.run?.mode ?? mode;
   const displayedImplementer =
@@ -577,8 +562,8 @@ export function App() {
   };
   const appAgents = (
     <>
-      {/* Phones collapse the sidebar; this row is how they reach the app's two coworkers. */}
-      <div className="mobile-agents">
+      {/* The app's two coworkers, picked here to see their approvals, messages and results. */}
+      <div className="app-agents">
         {(['claude', 'codex'] as const).map((id) => (
           <button
             key={id}
@@ -739,7 +724,6 @@ export function App() {
               <small>{state.run ? statusLabels[state.run.status] : '함께 마무리'}</small>
             </span>
           </div>
-          <span className="workflow-note">서로의 결과를 이어받아요</span>
         </section>
       ) : (
         <section className="workflow-strip">
@@ -1094,54 +1078,6 @@ export function App() {
             작업 기록<span className="count">{allRuns.length}</span>
           </button>
         </nav>
-        {/* The provider cards drive team work; observing sessions does not need them. */}
-        {view === 'office' && !nativeMode && (
-          <div className="sidebar-section">
-            <div className="section-caption">
-              함께 일하는 동료 <span>2</span>
-            </div>
-            {(['claude', 'codex'] as const).map((id) => (
-              <button
-                key={id}
-                className={`colleague ${selected === id ? 'selected' : ''}`}
-                onClick={() => {
-                  setSelected(id);
-                  setRunFocus(true);
-                  setWorkspaceOpen(false);
-                  setLauncherOpen(false);
-                  setResumeSessionId(undefined);
-                  setInspector(true);
-                  setView('office');
-                }}
-                aria-label={`${providerName(id)} 선택`}
-              >
-                <Avatar id={id} small />
-                <span>
-                  <strong>{providerName(id)}</strong>
-                  <small>
-                    {observing ? '개별 세션' : seniorityLabels[actualTeam[id].seniority]} ·{' '}
-                    {observing
-                      ? `${observedSessions.filter((s) => s.provider === id).length}개`
-                      : state.agents[id].waiting
-                        ? '응답 대기'
-                        : activityLabels[state.agents[id].activity]}
-                  </small>
-                  <span className="colleague-families">
-                    {familiesOf(id).map(({ family, count }) => (
-                      <i key={family.key} className={id} title={family.version}>
-                        {family.label}
-                        {count > 1 && <em>{count}</em>}
-                      </i>
-                    ))}
-                  </span>
-                </span>
-                <span
-                  className={`presence ${health?.providers[id].authenticated ? 'online' : ''}`}
-                />
-              </button>
-            ))}
-          </div>
-        )}
         <div className="sidebar-bottom">
           <div className="local-note">
             <span className="presence online" />

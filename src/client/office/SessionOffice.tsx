@@ -113,12 +113,11 @@ export function SessionOffice({
           }
         />
       )}
-      <div className="session-office-bottom">
-        <span>
-          각자 자기 책상에서 일해요. 회의·휴식·출퇴근 때만 움직이고, 동료를 누르면 대화할 수 있어요.
-        </span>
-        {offDuty > 0 && <span>퇴근 {offDuty}명은 아래 목록에서 볼 수 있어요.</span>}
-      </div>
+      {offDuty > 0 && (
+        <div className="session-office-bottom">
+          <span>퇴근 {offDuty}명은 아래 목록에서 볼 수 있어요.</span>
+        </div>
+      )}
     </section>
   );
 }

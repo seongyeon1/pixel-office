@@ -25,7 +25,6 @@
 }
 .native-mode .sidebar .brand > span:not(.brand-mark),
 .native-mode .sidebar .workspace-switch,
-.native-mode .sidebar-section,
 .native-mode .sidebar-bottom {
   display: none;
 }

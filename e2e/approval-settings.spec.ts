@@ -29,11 +29,7 @@ test('approval preference persists, releases a waiting tool and keeps questions 
     }, mode);
   await setMode('manual');
   try {
-    const portraits = page.locator(
-      info.project.name === 'desktop'
-        ? '.sidebar .colleague .pixel-worker'
-        : '.mobile-agents .pixel-worker',
-    );
+    const portraits = page.locator('.app-agents .pixel-worker');
     await expect(portraits).toHaveCount(2);
     await expect(portraits.first()).toBeVisible();
     // App coworkers use the same default identity as their office sprites.

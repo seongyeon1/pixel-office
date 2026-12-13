@@ -16,9 +16,6 @@
 .coding-workspace .workspace-switch {
   margin: 22px 0 18px;
 }
-.coding-workspace .sidebar-section {
-  margin-top: 18px;
-}
 .coding-workspace .workspace-dock {
   left: 176px;
 }
@@ -77,12 +74,6 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-}
-.work-navigator .family-heading {
-  font-size: 10px;
-  margin: 16px 0 3px;
-  padding: 0 4px;
-  flex-wrap: wrap;
 }
 .work-navigator .observed-sessions > button,
 .run-session-item {
@@ -711,22 +702,22 @@
   display: none;
 }
 @media (max-width: 760px) {
-  .work-area > .mobile-agents {
+  .work-area > .app-agents {
     margin: 0;
     padding: 7px 12px;
     border-bottom: 1px solid var(--line);
     flex-shrink: 0;
   }
-  .work-area > .mobile-agents button {
+  .work-area > .app-agents button {
     padding: 5px 8px;
     font-size: 11px;
     min-width: 0;
   }
-  .work-area > .mobile-agents .pixel-worker {
+  .work-area > .app-agents .pixel-worker {
     width: 24px;
     height: 30px;
   }
-  .work-area > .mobile-agents small {
+  .work-area > .app-agents small {
     font-size: 9px;
   }
 }
@@ -823,7 +814,7 @@
 }
 .workbench:has(.workspace-dock.expanded) .work-navigator,
 .workbench:has(.workspace-dock.expanded) .work-area > .page-heading,
-.workbench:has(.workspace-dock.expanded) .work-area > .mobile-agents {
+.workbench:has(.workspace-dock.expanded) .work-area > .app-agents {
   display: none;
 }
 @media (max-width: 760px) {

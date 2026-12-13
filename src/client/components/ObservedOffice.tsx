@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Activity as ActivityIcon,
   FileCode2,
@@ -28,7 +28,7 @@ import { api } from '../api';
 import { TaskDocumentButton } from '../workspace/TaskDocumentButton';
 import { SessionOffice } from '../office/SessionOffice';
 import { markSeen } from '../floor/seen';
-import { compareFamilies, modelFamily, type ModelFamily } from '../models/family';
+import { modelFamily } from '../models/family';
 import { PixelWorker } from '../office/PixelWorker';
 import { SessionChat } from './SessionChat';
 import { RetiredSessions } from './RetiredSessions';
@@ -115,7 +115,6 @@ export function ObservedOffice({
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'summary' | 'history' | 'chat'>('chat');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
   const [reply, setReply] = useState<ChatMessage>();
   const [retiring, setRetiring] = useState<string>();
   const [retirePending, setRetirePending] = useState(false);
@@ -226,21 +225,11 @@ export function ObservedOffice({
   const current = detail?.id === selected?.id ? detail : null;
   const events = current?.events ?? [];
   const latest = events.filter((e) => e.kind !== 'result').at(-1);
-  const visible = sessions.filter(
-    (s) =>
-      (filter === 'all' || s.status === filter) &&
-      `${s.provider} ${s.sessionId} ${s.label} ${s.prompt} ${s.model} ${modelFamily(s.provider, s.model).label}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+  const visible = sessions.filter((s) =>
+    `${s.provider} ${s.sessionId} ${s.label} ${s.prompt} ${s.model} ${modelFamily(s.provider, s.model).label}`
+      .toLowerCase()
+      .includes(query.toLowerCase()),
   );
-  // Grouped by model family in the stated display order; within a family, newest first as before.
-  const groups = Object.values(
-    visible.reduce<Record<string, { family: ModelFamily; items: ObservedSession[] }>>((acc, s) => {
-      const family = modelFamily(s.provider, s.model);
-      (acc[family.key] ??= { family, items: [] }).items.push(s);
-      return acc;
-    }, {}),
-  ).sort((a, b) => compareFamilies(a.family, b.family));
   return (
     <main
       className={`office-page observed-page workbench ${navigatorOpen ? 'navigator-open' : ''}`}
@@ -266,16 +255,6 @@ export function ObservedOffice({
           <h2>
             동료 <small>{sessions.length}</small>
           </h2>
-          <select
-            aria-label="세션 상태 필터"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="all">모든 상태</option>
-            <option value="active">활동 관측</option>
-            <option value="idle">응답 완료·대기</option>
-            <option value="stale">상태 확인 필요</option>
-          </select>
         </div>
         <label className="session-search">
           <Search size={16} />
@@ -288,51 +267,42 @@ export function ObservedOffice({
         </label>
         {automatedCount > 0 && onRecords && (
           <button className="automated-note" onClick={onRecords}>
-            <ScrollText size={14} />이 레포의 자동 기록(업무일지·세션 요약 등) {automatedCount}건은
-            자동 기록에서 볼 수 있어요
+            <ScrollText size={14} />
+            자동 기록 {automatedCount}건
           </button>
         )}
         <section className="observed-sessions" aria-label="감지된 세션">
-          {groups.map(({ family, items }) => (
-            <Fragment key={family.key}>
-              <h3 className="family-heading" data-provider={family.provider}>
-                {name(family.provider)} · {family.label}
-                {family.version && <span>{family.version}</span>}
-                <small>{items.length}</small>
-              </h3>
-              {items.map((s) => (
-                <button
-                  key={s.id}
-                  aria-label={`세션 선택 ${name(s.provider)} ${s.sessionId}${s.label ? ` ${s.label}` : ''}`}
-                  aria-pressed={!runFocus && selected?.id === s.id}
-                  className={!runFocus && selected?.id === s.id ? 'selected' : ''}
-                  onClick={() => choose(s)}
-                >
-                  <span
-                    className={`presence ${s.attention ? 'waiting' : s.status === 'active' ? 'working' : ''}`}
-                  />
-                  <span>
-                    <strong>
-                      {name(s.provider)} <small>{s.label || s.sessionId.slice(0, 8)}</small>
-                      <em>
-                        {s.attention
-                          ? s.attention.kind === 'approval'
-                            ? '승인 필요'
-                            : '답변 필요'
-                          : (s.action ?? activityLabels[s.activity])}
-                      </em>
-                    </strong>
-                    <span className="observed-prompt">
-                      {s.prompt || '작업 요청이 기록되지 않은 세션'}
-                    </span>
-                    <small>
-                      {observedStatus[s.status]} · {s.model || '모델 정보 없음'}
-                    </small>
-                  </span>
-                  <span className="observed-time">{clock(s.updatedAt)}</span>
-                </button>
-              ))}
-            </Fragment>
+          {visible.map((s) => (
+            <button
+              key={s.id}
+              aria-label={`세션 선택 ${name(s.provider)} ${s.sessionId}${s.label ? ` ${s.label}` : ''}`}
+              aria-pressed={!runFocus && selected?.id === s.id}
+              className={!runFocus && selected?.id === s.id ? 'selected' : ''}
+              onClick={() => choose(s)}
+            >
+              <span
+                className={`presence ${s.attention ? 'waiting' : s.status === 'active' ? 'working' : ''}`}
+              />
+              <span>
+                <strong>
+                  {name(s.provider)} <small>{s.label || s.sessionId.slice(0, 8)}</small>
+                  <em>
+                    {s.attention
+                      ? s.attention.kind === 'approval'
+                        ? '승인 필요'
+                        : '답변 필요'
+                      : (s.action ?? activityLabels[s.activity])}
+                  </em>
+                </strong>
+                <span className="observed-prompt">
+                  {s.prompt || '작업 요청이 기록되지 않은 세션'}
+                </span>
+                <small>
+                  {observedStatus[s.status]} · {s.model || '모델 정보 없음'}
+                </small>
+              </span>
+              <span className="observed-time">{clock(s.updatedAt)}</span>
+            </button>
           ))}
           {!visible.length && (
             <div className="empty-history">
@@ -344,7 +314,7 @@ export function ObservedOffice({
               </h2>
               <p>
                 {sessions.length
-                  ? '검색어나 상태 필터를 바꿔주세요.'
+                  ? '검색어를 바꿔주세요.'
                   : 'Claude Code·Codex 세션의 로그가 기록되면 표시됩니다.'}
               </p>
             </div>
@@ -396,9 +366,6 @@ export function ObservedOffice({
           >
             <ChevronDown size={14} />
             {officeOpen ? '사무실 접기' : '사무실 펼치기'}
-            <small>
-              {sessions.length}명 · {sessions.filter((s) => s.status === 'active').length}명 활동 중
-            </small>
           </button>
           <div hidden={!officeOpen}>
             <SessionOffice
