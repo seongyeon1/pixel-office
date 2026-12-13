@@ -91,7 +91,7 @@ function observedWorker(s: ObservedSession, seen: Seen, now: number): ProjectWor
       : away
         ? `자리 비움 · ${lastSeen(s.updatedAt, now)}`
         : s.status === 'active'
-          ? activityLabels[s.activity]
+          ? (s.action ?? activityLabels[s.activity])
           : s.status === 'idle'
             ? '응답 완료 · 대기'
             : '상태 확인 필요',
@@ -286,29 +286,6 @@ function lanes(room: ProjectRoom): ProjectLane[] {
       a.branch.localeCompare(b.branch) ||
       a.key.localeCompare(b.key),
   );
-}
-
-// Keeps only one model family on the floor; rooms without such a coworker disappear.
-export function withFamily(rooms: ProjectRoom[], family: string): ProjectRoom[] {
-  if (!family) return rooms;
-  const keep = (w: ProjectWorker) => w.family.key === family;
-  return rooms
-    .map((room) => {
-      const workers = room.workers.filter(keep);
-      const lanes = room.lanes
-        .map((lane) => ({ ...lane, workers: lane.workers.filter(keep) }))
-        .filter((lane) => lane.workers.length);
-      return {
-        ...room,
-        workers,
-        lanes,
-        activeCount: workers.filter((w) => w.active).length,
-        waitingCount: workers.filter((w) => w.waiting).length,
-        reportCount: workers.filter((w) => w.mark === 'report').length,
-        staleCount: workers.filter((w) => w.stale).length,
-      };
-    })
-    .filter((room) => room.workers.length);
 }
 
 // A folder only seen in session logs leaves the floor once nobody is at work there; connected

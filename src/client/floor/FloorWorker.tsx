@@ -136,9 +136,6 @@ export function FloorWorker({
         <PixelWorker provider={w.provider} identity={w.identity} />
       </span>
       <small className="floor-name">{w.label}</small>
-      <b className={`floor-family ${w.provider}`} data-family={w.family.key}>
-        {w.family.label}
-      </b>
     </button>
   );
 }

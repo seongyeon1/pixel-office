@@ -1,3 +1,4 @@
+import { showOffice } from './workbench-helpers';
 import { expect, test } from '@playwright/test';
 import { readFile, mkdtemp, mkdir, realpath, writeFile, appendFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -154,7 +155,10 @@ test('whole map is one office floor: worktree desks, raised hands, reports and g
     const b = page.getByRole('article', { name: `프로젝트 공간 ${roots[1]}`, exact: true });
     const notes = page.getByRole('article', { name: `프로젝트 공간 ${roots[2]}`, exact: true });
     await expect(worker(roots[0], 'campus-wt')).toBeVisible({ timeout: 20000 });
-    await expect(page.getByLabel('회의실', { exact: true })).toBeVisible();
+    // A phone floor is one column and leaves the meeting room and lounge out.
+    await expect(page.getByLabel('회의실', { exact: true })).toHaveCount(
+      info.project.name === 'mobile' ? 0 : 1,
+    );
     await expect(page.getByLabel('입구', { exact: true })).toBeVisible();
     await expect(a).toContainText('보고 1');
     await expect(page.locator('.floor-lane-tag', { hasText: 'feat/floor' })).toBeVisible();
@@ -163,22 +167,28 @@ test('whole map is one office floor: worktree desks, raised hands, reports and g
     await expect(worker(roots[0], 'campus-a0')).not.toHaveAttribute('data-mark', /.+/);
     await expect(notes).toContainText('응답 필요 1', { timeout: 20000 });
     await expect(worker(roots[2], 'campus-ask')).toHaveAttribute('data-mark', 'question');
+    // The board lists who waits on a person first, and the tab title counts them.
+    const board = page.getByRole('complementary', { name: '동료 현황 보드' });
+    await expect(board.getByRole('region', { name: '응답 필요' })).toContainText(
+      /응답 필요 1.*질문 있어요/,
+    );
+    // The board spans every project on the shared test server, so look for this row.
+    const reportGroup = board.getByRole('region', { name: '보고' });
+    // On a phone only the waiting group is listed up front; the others open on request.
+    if (info.project.name === 'mobile')
+      await reportGroup.getByRole('button', { name: /보기$/ }).click();
+    await expect(reportGroup).toContainText('campus-a4');
+    if (info.project.name === 'mobile')
+      await reportGroup.getByRole('button', { name: '접기', exact: true }).click();
+    await expect(page).toHaveTitle(/^\(1\) /);
     await expect(worker(roots[2], 'campus-old')).toHaveCount(0);
     // Hook-started work never takes a desk or raises a report; running work sits in the records room.
     await expect(page.getByLabel('기록실', { exact: true })).toContainText('작성 중 1');
     await expect(worker(roots[0], 'campus-journal-live')).toHaveAttribute('data-place', 'records');
     await expect(worker(roots[0], 'campus-journal-done')).toHaveCount(0);
-    // Model families: a badge per coworker and a filter that keeps only matching rooms.
-    await expect(worker(roots[0], 'campus-a4').locator('.floor-family')).toHaveText('Astra');
-    await expect(worker(roots[0], 'campus-a0').locator('.floor-family')).toHaveText('Sol');
-    await expect(worker(roots[2], 'campus-ask').locator('.floor-family')).toHaveText('Fable');
-    const models = page.getByLabel('모델로 동료 거르기');
-    await models.selectOption({ label: 'Codex · Luna (1)' });
+    // The model stays in the tooltip; the floor no longer carries a badge per coworker.
+    await expect(worker(roots[0], 'campus-a4')).toHaveAttribute('title', /Astra/);
     await expect(b).toBeVisible();
-    await expect(a).toHaveCount(0);
-    await expect(notes).toHaveCount(0);
-    await models.selectOption('');
-    await expect(a).toBeVisible();
     await expect(page.getByText('최근 퇴근 1명', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -221,6 +231,7 @@ test('whole map is one office floor: worktree desks, raised hands, reports and g
     await expect(worker(roots[2], 'campus-leave')).toHaveCount(0);
     await expect(page.getByText('최근 퇴근 2명', { exact: true })).toBeVisible();
     // Their results are collected on the records page instead.
+    await page.getByRole('button', { name: /^작업 기록/ }).click();
     await page.getByRole('button', { name: /^자동 기록/ }).click();
     await expect(page.getByRole('heading', { name: '자동 기록', exact: true })).toBeVisible();
     await page.getByLabel('자동 기록 레포 검색').fill(parent.split('/').at(-1)!);
@@ -239,6 +250,7 @@ test('whole map is one office floor: worktree desks, raised hands, reports and g
       'title',
       roots[0],
     );
+    await showOffice(page);
     await expect(
       page.getByRole('button', { name: '캐릭터 Codex campus-a4', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
@@ -336,15 +348,64 @@ test('whole map shows app approvals and opens the managed task without mixing ex
       name: `전체 맵 동료 ${root} app-${run.id}-codex-implementer`,
       exact: true,
     });
-    await expect(manager).toHaveAttribute('data-mark', 'approval');
-    await expect(manager).toHaveAttribute('title', /앱 작업[\s\S]*승인 기다려요/);
-    await manager.click();
+    if (await manager.count()) {
+      await expect(manager).toHaveAttribute('data-mark', 'approval');
+      await expect(manager).toHaveAttribute('title', /앱 작업[\s\S]*승인 기다려요/);
+      await manager.click();
+    } else {
+      // A crowded room caps its sprites; the room's overflow entry opens all coworkers.
+      await room
+        .getByRole('button', { name: `프로젝트 동료 모두 보기 ${root}`, exact: true })
+        .click();
+      await page.getByRole('button', { name: 'Codex 선택', exact: true }).click();
+    }
     await expect(page.getByRole('heading', { name: '승인 필요', exact: true })).toBeVisible();
     await expect(page.locator('.current-task')).toContainText('전체 맵 승인 테스트');
     await expect(page.getByRole('button', { name: '레포 전환', exact: true })).toHaveAttribute(
       'title',
       root,
     );
+  } finally {
+    await page.request.post(`/api/runs/${run.id}/cancel`, { headers: { origin }, data: {} });
+  }
+});
+
+test('an app approval is answered right on the map board', async ({ page }) => {
+  const { defaultTeam } = await import('../src/shared/contracts');
+  const root = await realpath((await readFile('.pixel/e2e-project.txt', 'utf8')).trim());
+  await page.goto('/#token=e2e-token');
+  const origin = new URL(page.url()).origin;
+  await page.request.post('/api/projects/inspect', { headers: { origin }, data: { path: root } });
+  const response = await page.request.post('/api/runs', {
+    headers: { origin },
+    data: {
+      projectPath: root,
+      prompt: '보드 승인 테스트',
+      mode: 'codex',
+      implementer: 'codex',
+      team: defaultTeam(),
+    },
+  });
+  expect(response.ok()).toBe(true);
+  const run = await response.json();
+  try {
+    await page.getByRole('button', { name: '전체 맵', exact: true }).click();
+    const waiting = page
+      .getByRole('complementary', { name: '동료 현황 보드' })
+      .getByRole('region', { name: '응답 필요' });
+    await expect(waiting.getByRole('heading', { name: '승인 필요' })).toBeVisible({
+      timeout: 20000,
+    });
+    const first = (await (await page.request.get(`/api/runs/${run.id}`)).json()).interactions[0];
+    await waiting.getByRole('button', { name: '승인', exact: true }).first().click();
+    // The answered request leaves the board and the run no longer holds it.
+    await expect
+      .poll(async () =>
+        (await (await page.request.get(`/api/runs/${run.id}`)).json()).interactions.some(
+          (i: { id: string }) => i.id === first.id,
+        ),
+      )
+      .toBe(false);
   } finally {
     await page.request.post(`/api/runs/${run.id}/cancel`, { headers: { origin }, data: {} });
   }

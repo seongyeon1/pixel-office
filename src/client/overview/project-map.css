@@ -191,43 +191,6 @@
 .project-map-search input:focus-visible {
   outline: none;
 }
-.project-map-summary .summary-waiting strong {
-  color: #9a6408;
-}
-.project-map-summary .summary-report strong {
-  color: #2d6a4a;
-}
-.project-map-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin: 16px 0 0;
-  font-size: 13px;
-  line-height: 1.6;
-  color: #7c8775;
-}
-.legend-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 2px solid #b98a14;
-  border-radius: 3px;
-  background: #ffd75e;
-  font-size: 11px;
-  font-weight: 800;
-  color: #5a3f00;
-}
-.legend-mark.guess {
-  border-style: dashed;
-  background: #fff1c4;
-}
-.legend-mark.report {
-  border-color: #3f8a64;
-  background: #bfe8cf;
-  color: #1f5236;
-}
 .departed-list {
   margin-top: 18px;
   font-size: 14px;
@@ -356,4 +319,160 @@
 }
 .department-panel form button:disabled {
   opacity: 0.5;
+}
+/* Floor on the left, the "지금 할 일" inbox on the right; stacked on narrow screens. */
+.project-map-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 18px;
+  align-items: start;
+}
+.attention-board {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border: 1px solid #dce2d4;
+  border-radius: 8px;
+  background: #fbfcf8;
+  font-size: 13px;
+}
+.attention-board header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid #dce2d4;
+}
+.attention-board h2 {
+  margin: 0;
+  font-size: 15px;
+  color: #385639;
+}
+.attention-chime {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid #c2ceb7;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 12px;
+  color: #56614e;
+}
+.attention-group {
+  padding: 10px 14px;
+  border-bottom: 1px solid #ebeee5;
+}
+.attention-group h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #727f6b;
+}
+.attention-group h3 b {
+  margin-left: 4px;
+  color: #385639;
+}
+.attention-group.waiting h3 b {
+  color: #9a6408;
+}
+.attention-group.report h3 b {
+  color: #2d6a4a;
+}
+.attention-group p {
+  margin: 0;
+  font-size: 12px;
+  color: #9aa392;
+}
+.attention-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.attention-group li button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  color: inherit;
+}
+.attention-group li button:hover,
+.attention-group li button:focus-visible {
+  background: #eef2e8;
+}
+.attention-group.waiting li button {
+  background: #fff6dc;
+}
+.attention-face .pixel-worker {
+  width: 28px;
+  height: 35px;
+}
+.attention-text {
+  display: grid;
+  min-width: 0;
+}
+.attention-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attention-text small {
+  font-weight: 400;
+  color: #8a9583;
+}
+.attention-text em {
+  font-style: normal;
+  font-size: 11px;
+  color: #8a9583;
+}
+.attention-more {
+  margin-top: 4px;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  color: #47613b;
+}
+.attention-group time {
+  font-size: 11px;
+  color: #8a9583;
+}
+@media (max-width: 1100px) {
+  .project-map-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* What needs a person comes before the floor on a narrow screen. */
+  .attention-board {
+    position: static;
+    max-height: none;
+    order: -1;
+  }
+}
+/* Title, live counts and the connect button share one row. */
+.project-map-heading {
+  margin-bottom: 4px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #dce2d4;
+}
+.project-map-heading h1 {
+  margin: 0;
+  font-size: 22px;
+  white-space: nowrap;
+}
+.project-map-heading .project-map-summary {
+  flex: 1;
+  padding: 0;
+  border: 0;
+}
+@media (max-width: 760px) {
+  .project-map-heading .project-map-summary {
+    order: 3;
+    flex-basis: 100%;
+  }
 }

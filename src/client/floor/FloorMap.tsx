@@ -223,7 +223,8 @@ export function FloorMap({
       floorLayout(
         departmentOf ? rooms.map((r) => ({ ...r, group: departmentOf(r.root).id })) : rooms,
         width - FRAME,
-        office ? OFFICE : undefined,
+        // Facilities stay as scenery; half height leaves the floor to the rooms people work in.
+        office ? OFFICE : { facilityRows: 1 },
       ),
     [rooms, width, office, departmentOf],
   );

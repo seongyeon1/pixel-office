@@ -241,51 +241,6 @@ nav button.active svg {
   padding: 1px 5px;
   color: #91988f;
 }
-.sidebar-section {
-  margin-top: 32px;
-  border-top: 1px solid var(--line);
-  padding-top: 23px;
-}
-.section-caption {
-  font-size: 10px;
-  color: #969c94;
-  display: flex;
-  justify-content: space-between;
-  padding: 0 11px;
-  margin-bottom: 12px;
-}
-.section-caption span {
-  font-size: 10px;
-}
-.colleague {
-  padding: 10px 8px;
-  border: 1px solid transparent;
-  display: flex;
-  width: 100%;
-  justify-content: flex-start;
-  gap: 10px;
-  text-align: left;
-  margin-bottom: 5px;
-  background: transparent;
-}
-.colleague.selected {
-  border-color: #e4e8e1;
-  background: #f4f7f2;
-}
-.colleague strong {
-  font-size: 12px;
-  display: block;
-  font-weight: 600;
-}
-.colleague small {
-  font-size: 9px;
-  display: block;
-  color: #9a9f95;
-  margin-top: 3px;
-}
-.colleague .presence {
-  margin-left: auto;
-}
 .avatar {
   display: inline-flex;
   align-items: center;
@@ -399,15 +354,6 @@ nav button.active svg {
 .settings-link svg:last-child {
   margin-left: auto;
 }
-.version {
-  display: flex;
-  justify-content: space-between;
-  font-size: 9px;
-  color: #adb3a9;
-  padding: 15px 8px 0;
-  border-top: 1px solid var(--line);
-  margin-top: 8px;
-}
 .workspace {
   flex: 1;
   min-width: 0;
@@ -437,36 +383,12 @@ nav button.active svg {
   align-items: center;
   gap: 15px;
 }
-.connection-pill {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #7a8b75;
-  font-size: 10px;
-  background: #f1f5ee;
-  padding: 6px 10px;
-  border: 1px solid #e6eddf;
-  border-radius: 20px;
-}
 .icon-button {
   padding: 5px;
   border: 0;
   background: transparent;
   color: #8b938c;
   border-radius: 5px;
-}
-.user-avatar {
-  width: 28px;
-  height: 28px;
-  background: #eee9de;
-  border: 2px solid white;
-  box-shadow: 0 0 0 1px #e5e5dd;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  color: #918975;
 }
 .office-page {
   display: grid;
@@ -1324,10 +1246,7 @@ nav button.active svg {
   }
   .brand > span:last-child,
   .workspace-switch,
-  .section-caption,
-  .colleague > span:not(.avatar),
-  .sidebar-bottom,
-  .colleague .presence {
+  .sidebar-bottom {
     display: none;
   }
   .brand-mark {
@@ -1350,14 +1269,6 @@ nav button.active svg {
   .sidebar nav svg {
     width: 21px;
     height: 21px;
-  }
-  .sidebar-section {
-    margin-top: 23px;
-    padding-top: 17px;
-  }
-  .colleague {
-    justify-content: center;
-    padding: 9px;
   }
   .office-page {
     grid-template-columns: minmax(0, 1fr) 250px;
@@ -1435,9 +1346,6 @@ nav button.active svg {
     height: 35px;
     width: 37px;
   }
-  .sidebar-section {
-    display: none;
-  }
   .topbar {
     height: 48px;
     padding: 0 18px;
@@ -1451,15 +1359,6 @@ nav button.active svg {
   .breadcrumb {
     font-size: 9px;
     gap: 7px;
-  }
-  .connection-pill {
-    font-size: 8px;
-    padding: 4px 7px;
-  }
-  .user-avatar {
-    width: 23px;
-    height: 23px;
-    font-size: 8px;
   }
   .office-page {
     display: flex;
@@ -1629,39 +1528,34 @@ nav button.active svg {
     font-size: 10px;
   }
 }
-.mobile-agents {
-  display: none;
+.app-agents {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
 }
-@media (max-width: 760px) {
-  .mobile-agents {
-    display: flex;
-    gap: 10px;
-    margin-top: 12px;
-  }
-  .mobile-agents button {
-    flex: 1;
-    text-align: left;
-    justify-content: flex-start;
-    background: #fcfdf8;
-    border-color: #e1e8d9;
-    font-size: 11px;
-  }
-  .mobile-agents button.selected {
-    background: #eaf0e6;
-    border-color: #cddcc4;
-  }
-  .mobile-agents small {
-    display: block;
-    font-size: 8px;
-    color: #819575;
-    margin-top: 3px;
-  }
-  .mobile-agents .avatar {
-    width: 27px;
-    height: 27px;
-    font-size: 19px;
-    border-radius: 7px;
-  }
+.app-agents button {
+  flex: 1;
+  text-align: left;
+  justify-content: flex-start;
+  background: #fcfdf8;
+  border-color: #e1e8d9;
+  font-size: 11px;
+}
+.app-agents button.selected {
+  background: #eaf0e6;
+  border-color: #cddcc4;
+}
+.app-agents small {
+  display: block;
+  font-size: 8px;
+  color: #819575;
+  margin-top: 3px;
+}
+.app-agents .avatar {
+  width: 27px;
+  height: 27px;
+  font-size: 19px;
+  border-radius: 7px;
 }
 
 .repository-switch {
@@ -3067,9 +2961,6 @@ nav button.active svg {
   .topbar-right {
     gap: 5px;
   }
-  .topbar-right:has(.open-workspace) .connection-pill {
-    display: none;
-  }
   .workspace-dock {
     left: 0;
     height: 62vh;
@@ -3125,55 +3016,6 @@ nav button.active svg {
   .terminal-toolbar button {
     min-height: 32px;
   }
-}
-/* Model families behind a provider in the sidebar. */
-.colleague-families {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 4px;
-}
-.colleague-families i {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 5px;
-  border-radius: 3px;
-  font-size: 9px;
-  font-style: normal;
-  font-weight: 700;
-  line-height: 14px;
-  color: #fff;
-  background: #c0764f;
-}
-.colleague-families i.codex {
-  background: #3f8a86;
-}
-.colleague-families em {
-  font-style: normal;
-  font-weight: 500;
-  opacity: 0.85;
-}
-.family-heading {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 14px 2px 6px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #9a5a3a;
-}
-.family-heading[data-provider='codex'] {
-  color: #2f6d6a;
-}
-.family-heading span {
-  font-weight: 500;
-  color: #8a9282;
-}
-.family-heading small {
-  margin-left: auto;
-  font-weight: 500;
-  color: #8a9282;
 }
 /* Repository harness dialog. */
 .harness-modal {

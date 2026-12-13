@@ -595,6 +595,22 @@
 .floor-worker.working:not(.walking)[data-place='desk'] .floor-sprite .pixel-worker {
   animation: floor-type 0.8s steps(2) infinite;
 }
+/* The desk pose follows the tool: quick keys when running commands, a slow lean when reading. */
+.floor-worker.working:not(.walking)[data-place='desk'][data-activity='executing']
+  .floor-sprite
+  .pixel-worker {
+  animation-duration: 0.4s;
+}
+.floor-worker.working:not(.walking)[data-place='desk'][data-activity='reading']
+  .floor-sprite
+  .pixel-worker {
+  animation: floor-read 1.6s steps(2) infinite;
+}
+@keyframes floor-read {
+  50% {
+    transform: translateX(1px) rotate(-3deg);
+  }
+}
 /* A small white name plate under the character, like the desk plates of the first office. */
 .floor-name {
   max-width: 62px;
@@ -774,27 +790,7 @@
   max-width: none;
   z-index: 1;
 }
-/* Model family badge under the name: Claude families warm, Codex families teal. */
-.floor-family {
-  margin-top: 1px;
-  padding: 0 4px;
-  border-radius: 3px;
-  font-size: 8px;
-  font-weight: 700;
-  line-height: 11px;
-  letter-spacing: 0.02em;
-  color: #fff;
-  background: #c0764f;
-}
-.floor-family.codex {
-  background: #3f8a86;
-}
-.floor-family[data-family$=':unknown'],
-.floor-family[data-family$=':default'] {
-  color: #56614e;
-  background: #e3e6dc;
-}
-/* Sprite, name and family badge keep their size; the button is taller than its 70px box. */
+/* Sprite and name keep their size; the button is taller than its 70px box. */
 .floor-worker > * {
   flex-shrink: 0;
 }

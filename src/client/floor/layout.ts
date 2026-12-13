@@ -99,9 +99,30 @@ export function floorLayout(
   const cellW = Math.floor((usable - (cols - 1) * GAP) / cols);
   const widthOf = (span: number) => span * cellW + (span - 1) * GAP;
   const seatsIn = (w: number) => Math.max(2, Math.min(8, Math.floor((w - 2 * SEAT_PAD) / SEAT_W)));
+  // In a single column (phones) the meeting room and lounge would stack as a screen of empty
+  // scenery before anyone's desk, so they are left out; choreography skips missing places.
+  const scenery = cols > 1;
   const facilities = [
-    { key: MEETING, kind: 'meeting' as const, rows: facilityRows, span: 1, perRow: 0, group: '' },
-    { key: LOUNGE, kind: 'lounge' as const, rows: facilityRows, span: 1, perRow: 0, group: '' },
+    ...(scenery
+      ? [
+          {
+            key: MEETING,
+            kind: 'meeting' as const,
+            rows: facilityRows,
+            span: 1,
+            perRow: 0,
+            group: '',
+          },
+          {
+            key: LOUNGE,
+            kind: 'lounge' as const,
+            rows: facilityRows,
+            span: 1,
+            perRow: 0,
+            group: '',
+          },
+        ]
+      : []),
     ...(records
       ? [
           {
@@ -235,7 +256,8 @@ export function floorLayout(
     if (lost) hidden.set(e.room.root, lost);
   }
   const spots = (key: string, xs: number[], ys: number[]) => {
-    const cell = cells.find((c) => c.key === key)!;
+    const cell = cells.find((c) => c.key === key);
+    if (!cell) return [];
     return ys.flatMap((fy) =>
       xs.map((fx) => ({
         x: cell.x + cell.w * fx,

@@ -19,6 +19,8 @@ test('each repository keeps its own harness of plugins and skills', async ({ pag
     await page.addInitScript((r) => {
       localStorage.setItem('pixel.project', r);
       localStorage.setItem('pixel.overview', 'false');
+      // The harness picks plugins for app runs, so it lives in team work.
+      localStorage.setItem('pixel.workMode', 'team');
     }, root);
     await page.goto('/#token=e2e-token');
     const origin = new URL(page.url()).origin;

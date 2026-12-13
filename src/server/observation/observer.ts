@@ -1,4 +1,4 @@
-import { readdir, stat, open, readFile, realpath } from 'node:fs/promises';
+import { readdir, stat, open, readFile, realpath, type FileHandle } from 'node:fs/promises';
 import { join, resolve, basename, dirname, relative, isAbsolute, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -13,9 +13,16 @@ import type {
   ObservedAttention,
   ObservedWorktree,
 } from '../../shared/contracts.js';
+import { dayKey } from '../../shared/tokens.js';
+import { describeAction } from '../../shared/actions.js';
 const exec = promisify(execFile);
 type RecordValue = Record<string, any>;
+type Tokens = { input: number; cached: number; output: number };
+// Claude logs each message's usage under its id (repeated per content block);
+// Codex logs a running session total, so a later total replaces an earlier one.
+type Usage = Tokens & { key: string; cumulative: boolean; timestamp: string };
 type Parsed = {
+  usage?: Usage;
   sessionId?: string;
   cwd?: string;
   label?: string;
@@ -132,6 +139,18 @@ export function parseRecord(provider: Provider, row: RecordValue): Parsed {
       };
     if (row.type === 'turn_context') return { model: text(p.model, 100), cwd: text(p.cwd, 4096) };
     if (row.type === 'event_msg') {
+      const total = object(object(p.info).total_token_usage);
+      if (p.type === 'token_count' && total.total_tokens)
+        return {
+          usage: {
+            key: 'session',
+            cumulative: true,
+            timestamp,
+            input: (total.input_tokens ?? 0) - (total.cached_input_tokens ?? 0),
+            cached: total.cached_input_tokens ?? 0,
+            output: total.output_tokens ?? 0,
+          },
+        };
       if (p.type === 'task_started')
         return { event: event('request', '작업 시작', '', 'responding') };
       if (p.type === 'user_message')
@@ -216,6 +235,16 @@ export function parseRecord(provider: Provider, row: RecordValue): Parsed {
   if (row.sessionId) parsed.sessionId = text(row.sessionId, 150);
   if (m.model) parsed.model = text(m.model, 100);
   if (row.agentId) parsed.label = text(row.agentId, 100);
+  const u = object(m.usage);
+  if (row.type === 'assistant' && m.id && u.output_tokens !== undefined)
+    parsed.usage = {
+      key: String(m.id),
+      cumulative: false,
+      timestamp,
+      input: u.input_tokens ?? 0,
+      cached: (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+      output: u.output_tokens ?? 0,
+    };
   // Interactive sessions record cli; claude -p and every SDK (sdk-cli, sdk-ts, sdk-py) record sdk-*.
   if (typeof row.entrypoint === 'string') parsed.automated = row.entrypoint.startsWith('sdk-');
   if (row.type === 'system' && row.subtype === 'turn_duration')
@@ -287,6 +316,8 @@ interface Cursor {
   // Named from the spawn record (task description) rather than the agent id in each row.
   named: boolean;
   nameTries: number;
+  // Usage already counted, by Usage.key, so re-reading a record never counts it twice.
+  counted: Map<string, { day: string; tokens: Tokens }>;
 }
 interface Options {
   codexHome?: string;
@@ -300,6 +331,7 @@ const within = (root: string, path: string) => {
   return !r || (!r.startsWith('..') && !isAbsolute(r));
 };
 const READ_LIMIT = 512 * 1024;
+const COUNTED_KEYS = 2000;
 export function createObservation(options: Options = {}) {
   const codexHome = options.codexHome ?? process.env.CODEX_HOME ?? join(homedir(), '.codex');
   const claudeHome =
@@ -494,6 +526,7 @@ export function createObservation(options: Options = {}) {
     lastKind: '',
     named: false,
     nameTries: 0,
+    counted: new Map(),
     info: {
       id:
         'observed-' +
@@ -516,6 +549,54 @@ export function createObservation(options: Options = {}) {
       events: [],
     },
   });
+  const count = (c: Cursor, u: Usage) => {
+    if (!Number.isFinite(Date.parse(u.timestamp))) return;
+    const sum = (t: Tokens) => t.input + t.cached + t.output;
+    const prev = c.counted.get(u.key);
+    if (prev && sum(u) <= sum(prev.tokens)) return;
+    const day = (!u.cumulative && prev?.day) || dayKey(new Date(u.timestamp));
+    const was = prev?.tokens ?? { input: 0, cached: 0, output: 0 };
+    const t = (c.info.tokens ??= { input: 0, cached: 0, output: 0, byDay: {} });
+    t.input += u.input - was.input;
+    t.cached += u.cached - was.cached;
+    t.output += u.output - was.output;
+    // A Claude message stays on the day it started; a Codex total's growth lands on its own day.
+    t.byDay[day] = (t.byDay[day] ?? 0) + sum(u) - sum(was);
+    c.counted.set(u.key, { day, tokens: { input: u.input, cached: u.cached, output: u.output } });
+    // A message id repeats only on nearby rows, and the first read rescans at most its 128 KiB head,
+    // so the oldest keys can go; without this a long-lived server keeps every message id.
+    if (c.counted.size > COUNTED_KEYS) c.counted.delete(c.counted.keys().next().value!);
+  };
+  // The tail read skips the middle of a long log; usage there still counts, so read only its usage lines.
+  const scanUsage = async (
+    c: Cursor,
+    handle: FileHandle,
+    from: number,
+    to: number,
+    carry: Buffer = Buffer.alloc(0),
+  ) => {
+    for (let at = from; at < to;) {
+      const chunk = Buffer.alloc(Math.min(4 * 1024 * 1024, to - at));
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, at);
+      if (!bytesRead) break;
+      at += bytesRead;
+      const data = Buffer.concat([carry, chunk.subarray(0, bytesRead)]);
+      let start = 0;
+      for (let end = data.indexOf(10); end !== -1; end = data.indexOf(10, start)) {
+        const raw = data.subarray(start, end);
+        start = end + 1;
+        if (!raw.includes('"usage"') && !raw.includes('"token_count"')) continue;
+        try {
+          const usage = parseRecord(c.provider, JSON.parse(raw.toString('utf8'))).usage;
+          if (usage) count(c, usage);
+        } catch {
+          /* Malformed records do not stop the count. */
+        }
+      }
+      // shortcut: a single record over 16 MiB is dropped from the count, raise if real logs hit it.
+      carry = data.length - start > 16 * 1024 * 1024 ? Buffer.alloc(0) : data.subarray(start);
+    }
+  };
   const consume = (cursor: Cursor, buffer: Buffer) => {
     const data = Buffer.concat([cursor.carry, buffer]);
     let start = 0;
@@ -528,6 +609,7 @@ export function createObservation(options: Options = {}) {
       }
       try {
         const parsed = parseRecord(cursor.provider, JSON.parse(raw.toString('utf8')));
+        if (parsed.usage) count(cursor, parsed.usage);
         if (parsed.cwd && isAbsolute(parsed.cwd)) cursor.cwd = parsed.cwd;
         if (parsed.sessionId) cursor.info.sessionId = parsed.sessionId;
         if (parsed.model) cursor.info.model = parsed.model;
@@ -628,17 +710,25 @@ export function createObservation(options: Options = {}) {
         const tail = Buffer.alloc(st.size - c.offset);
         await handle.read(tail, 0, tail.length, c.offset);
         const boundary = tail.indexOf(10);
+        await scanUsage(
+          c,
+          handle,
+          0,
+          partial && boundary >= 0 ? c.offset + boundary + 1 : c.offset,
+        );
         if (!partial) consume(c, tail);
         else if (boundary >= 0) consume(c, tail.subarray(boundary + 1));
         c.offset = st.size;
       } else if (st.size > c.offset) {
         if (st.size - c.offset > READ_LIMIT) {
+          const [from, carry] = [c.offset, c.carry];
           c.offset = st.size - READ_LIMIT;
           c.carry = Buffer.alloc(0);
           c.info.truncated = true;
           const b = Buffer.alloc(READ_LIMIT);
           const read = await handle.read(b, 0, b.length, c.offset);
           const end = b.indexOf(10);
+          await scanUsage(c, handle, from, end >= 0 ? c.offset + end + 1 : c.offset, carry);
           if (end >= 0) consume(c, b.subarray(end + 1, read.bytesRead));
           c.offset += read.bytesRead;
         } else {
@@ -780,7 +870,13 @@ export function createObservation(options: Options = {}) {
           const { events, ...summary } = c.info;
           const parentId = c.subagent ? leads.get(`${c.provider}:${c.parentKey}`) : undefined;
           const projectPath = summary.worktree ? summary.projectPath : outer(summary.projectPath);
-          return { ...summary, projectPath, ...(parentId ? { parentId } : {}) };
+          const action = summary.status === 'active' ? describeAction(events.at(-1)) : undefined;
+          return {
+            ...summary,
+            projectPath,
+            ...(parentId ? { parentId } : {}),
+            ...(action ? { action } : {}),
+          };
         })
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
       scannedAt,

@@ -1,6 +1,7 @@
 import { WorktreeCleanup } from './components/WorktreeCleanup';
 import { SessionChat } from './components/SessionChat';
-import { RunFollowUp } from './components/RunFollowUp';
+import { WorkComposer, type ComposerState } from './components/WorkComposer';
+import { TerminalWorkbench } from './components/TerminalWorkbench';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Armchair,
@@ -21,7 +22,6 @@ import {
   Settings2,
   Square,
   Terminal,
-  Users,
   X,
   FileCode2,
   Radio,
@@ -59,13 +59,13 @@ import { CoworkerAvatar as Avatar } from './components/CoworkerAvatar';
 import { TerminalHookSettings } from './components/TerminalQuestion';
 import { InteractionPanel } from './components/InteractionPanel';
 import { ProjectMap } from './overview/ProjectMap';
-import { compareFamilies, modelFamily, type ModelFamily } from './models/family';
 import { HarnessPanel } from './components/HarnessPanel';
 import { RecordsPage } from './records/RecordsPage';
 import type { ProjectWorker } from './overview/projects';
 import { ResumeDock } from './components/SessionResume';
 import { AgentLauncher } from './components/AgentLauncher';
 import { ObservedOffice } from './components/ObservedOffice';
+import { useAttentionAlert } from './overview/attention';
 import { RepositoryList, repositoryName } from './components/RepositoryList';
 const WorkspacePanel = lazy(() => import('./workspace/WorkspacePanel'));
 // `unavailable` carries why no run can start here (not a repository, no commit, missing path).
@@ -111,8 +111,14 @@ export function App() {
     scanning: false,
     warnings: [],
   });
+  useAttentionAlert(observation.sessions, allRuns, !!observation.scannedAt);
   // Which kind of coworker the office inspector shows: the app's own run, or an observed session.
   const [runFocus, setRunFocus] = useState(false);
+  const [composerStates, setComposerStates] = useState<Record<string, ComposerState>>({});
+  const [workMode, setWorkMode] = useState<'terminal' | 'team'>(() =>
+    localStorage.getItem('pixel.workMode') === 'team' ? 'team' : 'terminal',
+  );
+  const nativeMode = workMode === 'terminal' && !!health?.features?.agentLauncher;
   const [loadingProject, setLoadingProject] = useState(false);
   // Repositories chosen for a bundle run (paths inside the bundle folder), remembered per folder.
   const [bundle, setBundle] = useState<string[]>([]);
@@ -123,7 +129,7 @@ export function App() {
   const snapshotVersion = useRef(0);
   const [selected, setSelected] = useState<Provider>('claude');
   const [tab, setTab] = useState<'activity' | 'files' | 'chat'>('activity');
-  const [view, setView] = useState<'overview' | 'office' | 'history' | 'team' | 'records'>(() =>
+  const [view, setView] = useState<'overview' | 'office' | 'history' | 'records'>(() =>
     localStorage.getItem('pixel.overview') === 'true' ? 'overview' : 'office',
   );
   const [targetSessionId, setTargetSessionId] = useState<string>();
@@ -131,7 +137,6 @@ export function App() {
   const [harnessOpen, setHarnessOpen] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
   const [path, setPath] = useState(() => localStorage.getItem('pixel.project') ?? '');
-  const [prompt, setPrompt] = useState('');
   const [mode, setMode] = useState<Mode>('collaborate');
   const [executionMode, setExecutionMode] = useState<'personal' | 'isolated'>('personal');
   const [team, setTeam] = useState<TeamConfig>(defaultTeam);
@@ -166,23 +171,9 @@ export function App() {
     (s) => s.projectPath === project?.root && s.automated,
   ).length;
   const automatedCount = observation.sessions.filter((s) => s.automated).length;
-  // Model families behind each provider: observed sessions of this repository, or the team setting.
-  const familiesOf = (id: Provider) => {
-    const list = observing
-      ? observedSessions.filter((s) => s.provider === id).map((s) => modelFamily(id, s.model))
-      : [modelFamily(id, actualTeam[id].model || 'default')];
-    const counted = new globalThis.Map<string, { family: ModelFamily; count: number }>();
-    for (const family of list) {
-      const hit = counted.get(family.key) ?? { family, count: 0 };
-      hit.count++;
-      counted.set(family.key, hit);
-    }
-    return [...counted.values()].sort((a, b) => compareFamilies(a.family, b.family));
-  };
   const retiredSessions = (observation.retired ?? []).filter(
     (s) => s.projectPath === project?.root,
   );
-  const observing = !runFocus && observedSessions.length > 0;
   const actualTeam = state.run?.team ?? team;
   const displayedMode = state.run?.mode ?? mode;
   const displayedImplementer =
@@ -249,7 +240,6 @@ export function App() {
     setProjectHistory([]);
     setDocumentTarget(undefined);
     setChanges([]);
-    setPrompt('');
     setSocketStatus('');
     setError('');
     setModal(null);
@@ -257,6 +247,10 @@ export function App() {
     setResumeSessionId(undefined);
     setTargetSessionId(options?.worker?.run ? undefined : options?.worker?.session?.id);
     if (options?.worker) setSelected(options.worker.provider);
+    if (options?.worker?.run) {
+      setWorkMode('team');
+      localStorage.setItem('pixel.workMode', 'team');
+    }
     setRunFocus(!!options?.worker?.run);
     setLoadingProject(true);
     try {
@@ -461,12 +455,12 @@ export function App() {
     localStorage.setItem(`pixel.bundle.${project.root}`, JSON.stringify(next));
   };
   const bundleMissing = !!project?.repositories && bundle.length === 0;
-  const start = async () => {
+  const start = async (prompt: string): Promise<boolean> => {
     if (!project || project.unavailable) {
       setModal('project');
-      return;
+      return false;
     }
-    if (!prompt.trim() || loadingProject || busy || bundleMissing) return;
+    if (!prompt.trim() || loadingProject || busy || bundleMissing) return false;
     setPending(true);
     setError('');
     setStartError('');
@@ -482,13 +476,16 @@ export function App() {
       });
       await selectRun(run.id);
       // Show the coworker who just got the task.
+      setTab('activity');
       setSelected(mode === 'collaborate' ? implementer : mode);
       await refreshRuns();
       setView('office');
       setRunFocus(true);
       setInspector(true);
+      return true;
     } catch (e) {
       setStartError((e as Error).message);
+      return false;
     } finally {
       setPending(false);
     }
@@ -505,17 +502,6 @@ export function App() {
     } finally {
       setPending(false);
     }
-  };
-  const newTask = () => {
-    if (active) return;
-    setStartError('');
-    snapshotVersion.current++;
-    const empty = emptyState();
-    stateRef.current = empty;
-    setState(empty);
-    setPrompt('');
-    setChanges([]);
-    setView('office');
   };
   if (!booted)
     return (
@@ -564,22 +550,20 @@ export function App() {
     if (version !== selectionVersion.current || run.projectPath !== projectRef.current) return;
     if (!(await selectRun(run.id))) return;
     if (version !== selectionVersion.current || run.projectPath !== projectRef.current) return;
+    setComposerStates((previous) => ({
+      ...previous,
+      [run.projectPath]: { drafts: previous[run.projectPath]?.drafts ?? {} },
+    }));
     setRunFocus(true);
+    setWorkMode('team');
+    localStorage.setItem('pixel.workMode', 'team');
     setView('office');
     setInspector(true);
   };
-  const appComposer = (
+  const appAgents = (
     <>
-      {providerNotice && (
-        <div className="provider-notice" role="status" aria-label="사용량 한도 안내">
-          <strong>{String(providerNotice.payload.text)}</strong>
-          {typeof providerNotice.payload.reason === 'string' && (
-            <p>{providerNotice.payload.reason}</p>
-          )}
-        </div>
-      )}
-      {/* Phones collapse the sidebar; this row is how they reach the app's two coworkers. */}
-      <div className="mobile-agents">
+      {/* The app's two coworkers, picked here to see their approvals, messages and results. */}
+      <div className="app-agents">
         {(['claude', 'codex'] as const).map((id) => (
           <button
             key={id}
@@ -602,42 +586,24 @@ export function App() {
           </button>
         ))}
       </div>
-      {state.run && terminal(state.run.status) && (
-        <RunFollowUp
-          key={state.run.id}
-          run={state.run}
-          disabled={busy || loadingProject || pending}
-          onHistory={() => {
-            setHistoryScope('all');
-            setView('history');
-          }}
-          onStarted={async (run) => {
-            await selectRun(run.id);
-            await refreshRuns();
-            setSelected(run.mode === 'collaborate' ? run.implementer : run.mode);
-            setRunFocus(true);
-            setInspector(true);
-          }}
-        />
-      )}
-      <section className="task-composer">
-        <div className="composer-title">
-          <MessageSquare size={17} />
-          <strong>{active ? '동료들이 작업하고 있어요' : '어떤 일을 함께 해볼까요?'}</strong>
-          {state.run && (
-            <button className="text-button" disabled={!!active} onClick={newTask}>
-              <Plus size={14} />새 작업
-            </button>
-          )}
-        </div>
-        <textarea
-          aria-label="작업 내용"
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          disabled={!!active}
-          placeholder="예: 로그인 화면을 만들어줘. Codex가 구현하고 Claude가 검토해줘."
-          rows={3}
-        />
+    </>
+  );
+  const appComposer = (
+    <>
+      <section className="task-settings">
+        {health?.features?.agentLauncher && (
+          <button
+            className="text-button"
+            onClick={() => {
+              setWorkspaceOpen(false);
+              setResumeSessionId(undefined);
+              setLauncherOpen(true);
+            }}
+          >
+            <Terminal size={14} />
+            터미널에서 새 세션 시작
+          </button>
+        )}
         <label className="execution-mode">
           실행 환경
           <select
@@ -674,38 +640,7 @@ export function App() {
             <option value="codex">Codex 단독</option>
             <option value="claude">Claude 단독</option>
           </select>
-          {active ? (
-            <button className="stop-button" disabled={pending} onClick={() => void stop()}>
-              <Square size={13} />
-              {pending ? '중단하는 중' : '작업 중단'}
-            </button>
-          ) : (
-            <button
-              className="primary start-button"
-              disabled={
-                pending ||
-                loadingProject ||
-                busy ||
-                !prompt.trim() ||
-                !!project?.unavailable ||
-                bundleMissing
-              }
-              onClick={() => void start()}
-            >
-              {pending ? <LoaderCircle size={15} className="spin" /> : <ArrowUp size={17} />}
-              작업 시작
-            </button>
-          )}
         </div>
-        {startError && (
-          <div className="error-banner start-error" role="alert" tabIndex={-1} ref={startErrorRef}>
-            <AlertCircle size={17} />
-            <span>{startError}</span>
-            <button aria-label="작업 시작 오류 닫기" onClick={() => setStartError('')}>
-              <X size={16} />
-            </button>
-          </div>
-        )}
         {project?.repositories && (
           <fieldset className="bundle-picker" disabled={!!active}>
             <legend>
@@ -789,7 +724,6 @@ export function App() {
               <small>{state.run ? statusLabels[state.run.status] : '함께 마무리'}</small>
             </span>
           </div>
-          <span className="workflow-note">서로의 결과를 이어받아요</span>
         </section>
       ) : (
         <section className="workflow-strip">
@@ -868,7 +802,14 @@ export function App() {
             <Terminal size={14} />
             이어서 작업
           </button>
-          <button onClick={() => setTab('chat')}>
+          <button
+            onClick={() => {
+              setTab('chat');
+              requestAnimationFrame(() =>
+                document.querySelector<HTMLTextAreaElement>('.work-composer textarea')?.focus(),
+              );
+            }}
+          >
             <MessageSquare size={14} />말 걸기
           </button>
         </div>
@@ -902,7 +843,12 @@ export function App() {
             />
           ))}
         {tab === 'chat' && selectedSession ? (
-          <SessionChat key={selectedSession.id} session={selectedSession} onReply={() => {}} />
+          <SessionChat
+            key={selectedSession.id}
+            session={selectedSession}
+            onReply={() => {}}
+            hideComposer
+          />
         ) : tab !== 'files' ? (
           <>
             {state.run && (
@@ -1031,9 +977,46 @@ export function App() {
       </div>
     </aside>
   );
+  const workDock = (
+    <>
+      {launcherOpen && project && (
+        <AgentLauncher
+          key={`launcher:${project.root}`}
+          root={project.root}
+          onClose={() => setLauncherOpen(false)}
+          onStarted={async (agent) => {
+            await switchProject(agent.root);
+            await refreshRuns();
+            setTargetSessionId(`launch-${agent.id}`);
+            setSelected(agent.provider);
+            setRunFocus(false);
+          }}
+        />
+      )}
+      {workspaceOpen && project && (
+        <Suspense fallback={<p role="status">작업 공간을 여는 중…</p>}>
+          <WorkspacePanel
+            key={`workspace:${project.root}`}
+            root={project.root}
+            run={state.run}
+            changes={changes}
+            document={documentTarget}
+            onClose={() => setWorkspaceOpen(false)}
+          />
+        </Suspense>
+      )}
+      {resumeSession && (
+        <ResumeDock
+          key={resumeSession.id}
+          session={resumeSession}
+          onClose={() => setResumeSessionId(undefined)}
+        />
+      )}
+    </>
+  );
   return (
     <div
-      className={`app-shell ${(workspaceOpen && project) || resumeSession ? 'workspace-is-open' : ''}`}
+      className={`app-shell ${view === 'office' ? 'coding-workspace' : ''} ${view === 'office' && nativeMode ? 'native-mode' : ''} ${(workspaceOpen && project) || resumeSession ? 'workspace-is-open' : ''}`}
     >
       <aside className="sidebar">
         <a
@@ -1087,59 +1070,14 @@ export function App() {
             오피스
             <span className="nav-dot" />
           </button>
-          <button className={view === 'history' ? 'active' : ''} onClick={() => setView('history')}>
+          <button
+            className={view === 'history' || view === 'records' ? 'active' : ''}
+            onClick={() => setView('history')}
+          >
             <History size={18} />
             작업 기록<span className="count">{allRuns.length}</span>
           </button>
-          <button className={view === 'records' ? 'active' : ''} onClick={() => setView('records')}>
-            <ScrollText size={18} />
-            자동 기록<span className="count">{automatedCount}</span>
-          </button>
-          <button className={view === 'team' ? 'active' : ''} onClick={() => setView('team')}>
-            <Users size={18} />
-            우리 팀
-          </button>
         </nav>
-        <div className="sidebar-section">
-          <div className="section-caption">
-            함께 일하는 동료 <span>2</span>
-          </div>
-          {(['claude', 'codex'] as const).map((id) => (
-            <button
-              key={id}
-              className={`colleague ${selected === id ? 'selected' : ''}`}
-              onClick={() => {
-                setSelected(id);
-                setRunFocus(true);
-                setInspector(true);
-                setView('office');
-              }}
-              aria-label={`${providerName(id)} 선택`}
-            >
-              <Avatar id={id} small />
-              <span>
-                <strong>{providerName(id)}</strong>
-                <small>
-                  {observing ? '개별 세션' : seniorityLabels[actualTeam[id].seniority]} ·{' '}
-                  {observing
-                    ? `${observedSessions.filter((s) => s.provider === id).length}개`
-                    : state.agents[id].waiting
-                      ? '응답 대기'
-                      : activityLabels[state.agents[id].activity]}
-                </small>
-                <span className="colleague-families">
-                  {familiesOf(id).map(({ family, count }) => (
-                    <i key={family.key} className={id} title={family.version}>
-                      {family.label}
-                      {count > 1 && <em>{count}</em>}
-                    </i>
-                  ))}
-                </span>
-              </span>
-              <span className={`presence ${health?.providers[id].authenticated ? 'online' : ''}`} />
-            </button>
-          ))}
-        </div>
         <div className="sidebar-bottom">
           <div className="local-note">
             <span className="presence online" />
@@ -1149,16 +1087,13 @@ export function App() {
           </div>
           <button
             className="settings-link"
-            onClick={() => {
-              setView('team');
-            }}
+            aria-label="팀 설정 열기"
+            onClick={() => setModal('team')}
           >
-            <Settings2 size={17} />팀 설정
+            <Settings2 size={17} />
+            설정
             <ChevronRight size={15} />
           </button>
-          <div className="version">
-            Pixel Office <span>v0.1</span>
-          </div>
         </div>
       </aside>
       <div className="workspace">
@@ -1185,117 +1120,84 @@ export function App() {
               {view === 'overview'
                 ? '전체 맵'
                 : view === 'office'
-                  ? '오피스'
+                  ? nativeMode
+                    ? '터미널'
+                    : '오피스'
                   : view === 'history'
                     ? '작업 기록'
-                    : view === 'records'
-                      ? '자동 기록'
-                      : '우리 팀'}
+                    : '자동 기록'}
             </strong>
           </div>
           <div className="topbar-right">
-            <button
-              className="open-workspace"
-              aria-label="전체 작업 기록 열기"
-              onClick={() => {
-                setHistoryScope('all');
-                setView('history');
-              }}
-            >
-              <History size={16} />
-              <span>작업 기록</span>
-            </button>
             {health?.features?.agentLauncher && (
+              <div className="work-mode-switch" role="group" aria-label="작업 모드">
+                {(['terminal', 'team'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    aria-label={mode === 'terminal' ? '터미널 모드' : '팀 작업 모드'}
+                    aria-pressed={workMode === mode}
+                    onClick={() => {
+                      localStorage.setItem('pixel.workMode', mode);
+                      setWorkMode(mode);
+                      setWorkspaceOpen(false);
+                      setLauncherOpen(false);
+                      setResumeSessionId(undefined);
+                      setView('office');
+                    }}
+                  >
+                    {mode === 'terminal' ? '터미널' : '팀 작업'}
+                  </button>
+                ))}
+              </div>
+            )}
+            {health?.features?.agentLauncher && view === 'office' && (
               <button
                 className="open-workspace"
-                aria-label="새 동료"
-                disabled={!project || view === 'overview' || view === 'records'}
+                aria-label={nativeMode ? '새 터미널 세션 작성' : '새 작업 작성'}
+                disabled={!project}
                 onClick={() => {
                   setWorkspaceOpen(false);
                   setResumeSessionId(undefined);
-                  setLauncherOpen((v) => !v);
+                  setLauncherOpen(false);
+                  setView('office');
+                  requestAnimationFrame(() => dispatchEvent(new Event('pixel:new-task')));
                 }}
               >
                 <Plus size={16} />
-                <span>새 동료</span>
+                <span>{nativeMode ? '새 세션' : '새 작업'}</span>
               </button>
             )}
-            <button
-              className="open-workspace"
-              aria-label="코드 · 터미널"
-              aria-expanded={workspaceOpen}
-              disabled={!project || view === 'overview' || view === 'records'}
-              title={
-                view === 'overview'
-                  ? '프로젝트 오피스에서 코드와 터미널을 열 수 있어요.'
-                  : undefined
-              }
-              onClick={() => {
-                setLauncherOpen(false);
-                setResumeSessionId(undefined);
-                setWorkspaceOpen((v) => !v);
-              }}
-            >
-              <Code2 size={16} />
-              <span>코드 · 터미널</span>
-            </button>
-            <button
-              className="open-workspace"
-              aria-label="하네스"
-              disabled={!project || view === 'overview' || view === 'records'}
-              title="이 레포의 앱 작업에 쓸 플러그인과 스킬"
-              onClick={() => setHarnessOpen(true)}
-            >
-              <Puzzle size={16} />
-              <span>하네스</span>
-            </button>
-            <span className="connection-pill">
-              <span className="presence online" />
-              {health?.demo ? '데모' : '로컬 연결'}
-            </span>
-            <button
-              className="icon-button"
-              aria-label="팀 설정 열기"
-              onClick={() => setModal('team')}
-            >
-              <Settings2 size={18} />
-            </button>
-            <span className="user-avatar">나</span>
+            {view === 'office' && (
+              <button
+                className="open-workspace"
+                aria-label="코드 · 터미널"
+                aria-expanded={workspaceOpen}
+                disabled={!project}
+                onClick={() => {
+                  setLauncherOpen(false);
+                  setResumeSessionId(undefined);
+                  setWorkspaceOpen((v) => !v);
+                }}
+              >
+                <Code2 size={16} />
+                <span>코드 · 터미널</span>
+              </button>
+            )}
+            {view === 'office' && !nativeMode && (
+              <button
+                className="open-workspace"
+                aria-label="하네스"
+                disabled={!project}
+                title="이 레포의 앱 작업에 쓸 플러그인과 스킬"
+                onClick={() => setHarnessOpen(true)}
+              >
+                <Puzzle size={16} />
+                <span>하네스</span>
+              </button>
+            )}
           </div>
         </header>
-        {launcherOpen && project && (
-          <AgentLauncher
-            key={`launcher:${project.root}`}
-            root={project.root}
-            onClose={() => setLauncherOpen(false)}
-            onStarted={async (agent) => {
-              await switchProject(agent.root);
-              await refreshRuns();
-              setTargetSessionId(`launch-${agent.id}`);
-              setSelected(agent.provider);
-              setRunFocus(false);
-            }}
-          />
-        )}
-        {workspaceOpen && project && (
-          <Suspense fallback={<p role="status">작업 공간을 여는 중…</p>}>
-            <WorkspacePanel
-              key={`workspace:${project.root}`}
-              root={project.root}
-              run={state.run}
-              changes={changes}
-              document={documentTarget}
-              onClose={() => setWorkspaceOpen(false)}
-            />
-          </Suspense>
-        )}
-        {resumeSession && (
-          <ResumeDock
-            key={resumeSession.id}
-            session={resumeSession}
-            onClose={() => setResumeSessionId(undefined)}
-          />
-        )}
+        {view !== 'office' && workDock}
         {otherActive && view !== 'overview' && (
           <div className="other-repository" role="status">
             <span>
@@ -1319,7 +1221,7 @@ export function App() {
             </button>
           </div>
         )}
-        {view === 'office' && (
+        {view === 'office' && (!nativeMode || observation.warnings.length > 0) && (
           <div className="office-source" aria-label="세션 감지 상태">
             <span>
               {observation.scanning
@@ -1352,6 +1254,21 @@ export function App() {
           />
         ) : view === 'records' ? (
           <RecordsPage sessions={observation.sessions} />
+        ) : view === 'office' && nativeMode ? (
+          <TerminalWorkbench
+            key={`terminals:${project?.root ?? 'none'}`}
+            root={project?.root ?? ''}
+            sessions={observedSessions}
+            initialSessionId={targetSessionId}
+            available={!!health?.features?.agentLauncher && !!project && !project.unavailable}
+            onConnect={() => setModal('project')}
+            onShowTerminal={() => {
+              setWorkspaceOpen(false);
+              setLauncherOpen(false);
+              setResumeSessionId(undefined);
+            }}
+            workspace={workspaceOpen ? workDock : null}
+          />
         ) : view === 'office' ? (
           <ObservedOffice
             key={`office:${project?.root ?? 'none'}`}
@@ -1361,13 +1278,101 @@ export function App() {
             run={state.run}
             runFocus={runFocus}
             onFocusRun={(id) => {
+              setWorkspaceOpen(false);
+              setLauncherOpen(false);
+              setResumeSessionId(undefined);
               setSelected(id);
               setRunFocus(true);
               setInspector(true);
             }}
-            onFocusSession={() => setRunFocus(false)}
-            appComposer={appComposer}
+            onFocusSession={() => {
+              setRunFocus(false);
+              setWorkspaceOpen(false);
+              setLauncherOpen(false);
+              setResumeSessionId(undefined);
+            }}
+            appComposer={(session, onSent, onCompose) => (
+              <>
+                <WorkComposer
+                  session={session ?? (runFocus && tab === 'chat' ? selectedSession : undefined)}
+                  run={state.run}
+                  state={composerStates[project?.root ?? ''] ?? { drafts: {} }}
+                  onStateChange={(update) => {
+                    const root = project?.root ?? '';
+                    setComposerStates((previous) => ({
+                      ...previous,
+                      [root]: update(previous[root] ?? { drafts: {} }),
+                    }));
+                  }}
+                  busy={busy || !!active || pending || loadingProject}
+                  disabled={!project || !!project.unavailable || loadingProject || bundleMissing}
+                  onStart={start}
+                  onFollowUp={async (text) => {
+                    if (!state.run) return;
+                    const next = await api<Run>(`/runs/${state.run.id}/follow-up`, {
+                      prompt: text,
+                    });
+                    await selectRun(next.id);
+                    await refreshRuns();
+                    setTab('activity');
+                    setSelected(next.mode === 'collaborate' ? next.implementer : next.mode);
+                    setRunFocus(true);
+                    setInspector(true);
+                  }}
+                  onSessionSent={onSent}
+                  onFocus={onCompose}
+                  feedback={
+                    <>
+                      {providerNotice && (
+                        <div
+                          className="provider-notice"
+                          role="status"
+                          aria-label="사용량 한도 안내"
+                        >
+                          <strong>{String(providerNotice.payload.text)}</strong>
+                          {typeof providerNotice.payload.reason === 'string' && (
+                            <p>{providerNotice.payload.reason}</p>
+                          )}
+                        </div>
+                      )}
+                      {startError && (
+                        <div
+                          className="error-banner start-error"
+                          role="alert"
+                          tabIndex={-1}
+                          ref={startErrorRef}
+                        >
+                          <AlertCircle size={17} />
+                          <span>{startError}</span>
+                          <button
+                            aria-label="작업 시작 오류 닫기"
+                            onClick={() => setStartError('')}
+                          >
+                            <X size={16} />
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  }
+                >
+                  {appComposer}
+                </WorkComposer>
+
+                {active && (
+                  <button
+                    className="stop-button work-stop"
+                    disabled={pending}
+                    onClick={() => void stop()}
+                  >
+                    <Square size={13} />
+                    {pending ? '중단하는 중' : '작업 중단'}
+                  </button>
+                )}
+              </>
+            )}
             appInspector={appInspector}
+            appAgents={appAgents}
+            workspace={launcherOpen || workspaceOpen || resumeSession ? workDock : null}
             onTeam={() => setModal('team')}
             initialSessionId={targetSessionId}
             root={project?.root ?? ''}
@@ -1388,27 +1393,6 @@ export function App() {
               await refreshRuns();
             }}
           />
-        ) : view === 'team' ? (
-          <main className="secondary-page">
-            <div className="page-heading">
-              <div>
-                <h1>우리 팀</h1>
-                <p>동료마다 잘 맞는 모델과 역할을 정해주세요.</p>
-              </div>
-            </div>
-            <TeamPanel
-              team={team}
-              onChange={setTeam}
-              implementer={implementer}
-              onRoleChange={setImplementer}
-              disabled={busy}
-            />
-            <TerminalHookSettings />
-            <button className="primary" onClick={() => setView('office')}>
-              <Check size={16} />
-              오피스로 돌아가기
-            </button>
-          </main>
         ) : (
           <main className="secondary-page">
             <div className="page-heading">
@@ -1421,7 +1405,12 @@ export function App() {
                   추가 요청도 별도 기록으로 남아요.
                 </p>
               </div>
+              <button onClick={() => setView('office')}>오피스로 돌아가기</button>
             </div>
+            <button className="text-button" onClick={() => setView('records')}>
+              <ScrollText size={15} />
+              자동 기록 {automatedCount}
+            </button>
             <button className="text-button" onClick={() => setCleanupOpen(true)}>
               작업 폴더 정리
             </button>
@@ -1448,7 +1437,9 @@ export function App() {
                       </span>
                       <span>
                         <strong>
-                          {r.origin?.kind === 'slack' && <span className="origin-badge">Slack</span>}
+                          {r.origin?.kind === 'slack' && (
+                            <span className="origin-badge">Slack</span>
+                          )}
                           {r.parentRunId ? '추가 요청 · ' : ''}
                           {r.prompt}
                         </strong>
