@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FolderPlus, Map, Search } from 'lucide-react';
 import type { Department, ObservationSnapshot, ProjectSummary } from '../../shared/contracts';
 import { repositoryName } from '../components/RepositoryList';
-import { projectRooms, shownOnFloor, withFamily, type ProjectWorker } from './projects';
-import { compareFamilies, type ModelFamily } from '../models/family';
+import { projectRooms, shownOnFloor, type ProjectWorker } from './projects';
 import './project-map.css';
 import { RetiredSessions } from '../components/RetiredSessions';
 import { FloorMap } from '../floor/FloorMap';
@@ -40,7 +39,6 @@ export function ProjectMap({
 }) {
   const [query, setQuery] = useState('');
   const [onlyActive, setOnlyActive] = useState(false);
-  const [family, setFamily] = useState('');
   const clock = useClock();
   const [aliases, setAliases] = useState<{ source: string; target: string }[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -89,27 +87,16 @@ export function ProjectMap({
     [projects, observation.sessions, clock, seen],
   );
   const needle = query.trim().toLocaleLowerCase();
-  const families = useMemo(() => {
-    const seen = new globalThis.Map<string, { family: ModelFamily; count: number }>();
-    for (const w of rooms.flatMap((r) => r.workers)) {
-      const hit = seen.get(w.family.key) ?? { family: w.family, count: 0 };
-      hit.count++;
-      seen.set(w.family.key, hit);
-    }
-    return [...seen.values()].sort((a, b) => compareFamilies(a.family, b.family));
-  }, [rooms]);
-  // A family whose last coworker went home stops filtering instead of emptying the floor.
-  const activeFamily = families.some((f) => f.family.key === family) ? family : '';
   const visible = useMemo(
     () =>
-      byDepartment(withFamily(rooms, activeFamily), departments).filter(
+      byDepartment(rooms, departments).filter(
         (room) =>
           shownOnFloor(room) &&
           (!department || departmentOf(room.root, departments) === department) &&
           (!onlyActive || room.activeCount > 0) &&
           room.root.toLocaleLowerCase().includes(needle),
       ),
-    [rooms, activeFamily, onlyActive, needle, departments, department],
+    [rooms, onlyActive, needle, departments, department],
   );
   const roster = useMemo(() => rooms.flatMap((r) => r.workers.map((w) => w.id)), [rooms]);
   const onDuty = roster.length;
@@ -129,32 +116,29 @@ export function ProjectMap({
   return (
     <main className="project-map-page">
       <div className="project-map-heading">
-        <div>
-          <h1>전체 프로젝트 맵</h1>
-          <p>여러 폴더에서 일하는 동료를 한곳에서 살펴보세요.</p>
+        <h1>전체 맵</h1>
+        <div className="project-map-summary" aria-label="전체 프로젝트 현황">
+          <span>
+            프로젝트 <strong>{rooms.length}</strong>
+          </span>
+          <span>
+            근무 중 <strong>{onDuty}</strong>
+          </span>
+          <span title="관측 중인 Claude·Codex 세션 기록에서 센 오늘 토큰(입력·캐시·출력 합계)">
+            오늘 토큰 <strong>{formatTokens(todayTokens)}</strong>
+          </span>
+          <small>
+            {observation.scanning
+              ? '세션 찾는 중…'
+              : observation.scannedAt
+                ? `${new Date(observation.scannedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} 관측`
+                : '관측 준비 중'}
+          </small>
         </div>
         <button onClick={onConnect}>
           <FolderPlus size={17} />
           프로젝트 연결
         </button>
-      </div>
-      <div className="project-map-summary" aria-label="전체 프로젝트 현황">
-        <span>
-          프로젝트 <strong>{rooms.length}</strong>
-        </span>
-        <span>
-          근무 중 <strong>{onDuty}</strong>
-        </span>
-        <span title="관측 중인 Claude·Codex 세션 기록에서 센 오늘 토큰(입력·캐시·출력 합계)">
-          오늘 토큰 <strong>{formatTokens(todayTokens)}</strong>
-        </span>
-        <small>
-          {observation.scanning
-            ? '세션 찾는 중…'
-            : observation.scannedAt
-              ? `${new Date(observation.scannedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} 관측`
-              : '관측 준비 중'}
-        </small>
       </div>
       <div className="project-map-controls">
         <label className="project-map-search">
@@ -190,20 +174,6 @@ export function ProjectMap({
             <option value={OTHER}>기타</option>
           </select>
         )}
-        <select
-          className="project-map-model"
-          aria-label="모델로 동료 거르기"
-          value={activeFamily}
-          onChange={(e) => setFamily(e.target.value)}
-        >
-          <option value="">모든 모델</option>
-          {families.map(({ family: f, count }) => (
-            <option key={f.key} value={f.key}>
-              {f.provider === 'codex' ? 'Codex' : 'Claude'} · {f.label} ({count})
-            </option>
-          ))}
-        </select>
-        <span>{visible.length}개 공간</span>
       </div>
       <DepartmentPanel departments={departments} onChanged={loadDepartments} />
       {observation.warnings.length > 0 && (

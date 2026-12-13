@@ -399,15 +399,6 @@ nav button.active svg {
 .settings-link svg:last-child {
   margin-left: auto;
 }
-.version {
-  display: flex;
-  justify-content: space-between;
-  font-size: 9px;
-  color: #adb3a9;
-  padding: 15px 8px 0;
-  border-top: 1px solid var(--line);
-  margin-top: 8px;
-}
 .workspace {
   flex: 1;
   min-width: 0;
@@ -437,36 +428,12 @@ nav button.active svg {
   align-items: center;
   gap: 15px;
 }
-.connection-pill {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #7a8b75;
-  font-size: 10px;
-  background: #f1f5ee;
-  padding: 6px 10px;
-  border: 1px solid #e6eddf;
-  border-radius: 20px;
-}
 .icon-button {
   padding: 5px;
   border: 0;
   background: transparent;
   color: #8b938c;
   border-radius: 5px;
-}
-.user-avatar {
-  width: 28px;
-  height: 28px;
-  background: #eee9de;
-  border: 2px solid white;
-  box-shadow: 0 0 0 1px #e5e5dd;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  color: #918975;
 }
 .office-page {
   display: grid;
@@ -1451,15 +1418,6 @@ nav button.active svg {
   .breadcrumb {
     font-size: 9px;
     gap: 7px;
-  }
-  .connection-pill {
-    font-size: 8px;
-    padding: 4px 7px;
-  }
-  .user-avatar {
-    width: 23px;
-    height: 23px;
-    font-size: 8px;
   }
   .office-page {
     display: flex;
@@ -3066,9 +3024,6 @@ nav button.active svg {
   }
   .topbar-right {
     gap: 5px;
-  }
-  .topbar-right:has(.open-workspace) .connection-pill {
-    display: none;
   }
   .workspace-dock {
     left: 0;

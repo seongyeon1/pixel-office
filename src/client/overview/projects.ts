@@ -288,29 +288,6 @@ function lanes(room: ProjectRoom): ProjectLane[] {
   );
 }
 
-// Keeps only one model family on the floor; rooms without such a coworker disappear.
-export function withFamily(rooms: ProjectRoom[], family: string): ProjectRoom[] {
-  if (!family) return rooms;
-  const keep = (w: ProjectWorker) => w.family.key === family;
-  return rooms
-    .map((room) => {
-      const workers = room.workers.filter(keep);
-      const lanes = room.lanes
-        .map((lane) => ({ ...lane, workers: lane.workers.filter(keep) }))
-        .filter((lane) => lane.workers.length);
-      return {
-        ...room,
-        workers,
-        lanes,
-        activeCount: workers.filter((w) => w.active).length,
-        waitingCount: workers.filter((w) => w.waiting).length,
-        reportCount: workers.filter((w) => w.mark === 'report').length,
-        staleCount: workers.filter((w) => w.stale).length,
-      };
-    })
-    .filter((room) => room.workers.length);
-}
-
 // A folder only seen in session logs leaves the floor once nobody is at work there; connected
 // projects stay even when empty.
 export const shownOnFloor = (room: ProjectRoom) => room.connected || room.workers.length > 0;

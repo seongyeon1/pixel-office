@@ -22,7 +22,6 @@ import {
   Settings2,
   Square,
   Terminal,
-  Users,
   X,
   FileCode2,
   Radio,
@@ -131,7 +130,7 @@ export function App() {
   const snapshotVersion = useRef(0);
   const [selected, setSelected] = useState<Provider>('claude');
   const [tab, setTab] = useState<'activity' | 'files' | 'chat'>('activity');
-  const [view, setView] = useState<'overview' | 'office' | 'history' | 'team' | 'records'>(() =>
+  const [view, setView] = useState<'overview' | 'office' | 'history' | 'records'>(() =>
     localStorage.getItem('pixel.overview') === 'true' ? 'overview' : 'office',
   );
   const [targetSessionId, setTargetSessionId] = useState<string>();
@@ -1087,62 +1086,62 @@ export function App() {
             오피스
             <span className="nav-dot" />
           </button>
-          <button className={view === 'history' ? 'active' : ''} onClick={() => setView('history')}>
+          <button
+            className={view === 'history' || view === 'records' ? 'active' : ''}
+            onClick={() => setView('history')}
+          >
             <History size={18} />
             작업 기록<span className="count">{allRuns.length}</span>
           </button>
-          <button className={view === 'records' ? 'active' : ''} onClick={() => setView('records')}>
-            <ScrollText size={18} />
-            자동 기록<span className="count">{automatedCount}</span>
-          </button>
-          <button className={view === 'team' ? 'active' : ''} onClick={() => setView('team')}>
-            <Users size={18} />
-            우리 팀
-          </button>
         </nav>
-        <div className="sidebar-section">
-          <div className="section-caption">
-            함께 일하는 동료 <span>2</span>
-          </div>
-          {(['claude', 'codex'] as const).map((id) => (
-            <button
-              key={id}
-              className={`colleague ${selected === id ? 'selected' : ''}`}
-              onClick={() => {
-                setSelected(id);
-                setRunFocus(true);
-                setWorkspaceOpen(false);
-                setLauncherOpen(false);
-                setResumeSessionId(undefined);
-                setInspector(true);
-                setView('office');
-              }}
-              aria-label={`${providerName(id)} 선택`}
-            >
-              <Avatar id={id} small />
-              <span>
-                <strong>{providerName(id)}</strong>
-                <small>
-                  {observing ? '개별 세션' : seniorityLabels[actualTeam[id].seniority]} ·{' '}
-                  {observing
-                    ? `${observedSessions.filter((s) => s.provider === id).length}개`
-                    : state.agents[id].waiting
-                      ? '응답 대기'
-                      : activityLabels[state.agents[id].activity]}
-                </small>
-                <span className="colleague-families">
-                  {familiesOf(id).map(({ family, count }) => (
-                    <i key={family.key} className={id} title={family.version}>
-                      {family.label}
-                      {count > 1 && <em>{count}</em>}
-                    </i>
-                  ))}
+        {/* The provider cards drive team work; observing sessions does not need them. */}
+        {view === 'office' && !nativeMode && (
+          <div className="sidebar-section">
+            <div className="section-caption">
+              함께 일하는 동료 <span>2</span>
+            </div>
+            {(['claude', 'codex'] as const).map((id) => (
+              <button
+                key={id}
+                className={`colleague ${selected === id ? 'selected' : ''}`}
+                onClick={() => {
+                  setSelected(id);
+                  setRunFocus(true);
+                  setWorkspaceOpen(false);
+                  setLauncherOpen(false);
+                  setResumeSessionId(undefined);
+                  setInspector(true);
+                  setView('office');
+                }}
+                aria-label={`${providerName(id)} 선택`}
+              >
+                <Avatar id={id} small />
+                <span>
+                  <strong>{providerName(id)}</strong>
+                  <small>
+                    {observing ? '개별 세션' : seniorityLabels[actualTeam[id].seniority]} ·{' '}
+                    {observing
+                      ? `${observedSessions.filter((s) => s.provider === id).length}개`
+                      : state.agents[id].waiting
+                        ? '응답 대기'
+                        : activityLabels[state.agents[id].activity]}
+                  </small>
+                  <span className="colleague-families">
+                    {familiesOf(id).map(({ family, count }) => (
+                      <i key={family.key} className={id} title={family.version}>
+                        {family.label}
+                        {count > 1 && <em>{count}</em>}
+                      </i>
+                    ))}
+                  </span>
                 </span>
-              </span>
-              <span className={`presence ${health?.providers[id].authenticated ? 'online' : ''}`} />
-            </button>
-          ))}
-        </div>
+                <span
+                  className={`presence ${health?.providers[id].authenticated ? 'online' : ''}`}
+                />
+              </button>
+            ))}
+          </div>
+        )}
         <div className="sidebar-bottom">
           <div className="local-note">
             <span className="presence online" />
@@ -1152,16 +1151,13 @@ export function App() {
           </div>
           <button
             className="settings-link"
-            onClick={() => {
-              setView('team');
-            }}
+            aria-label="팀 설정 열기"
+            onClick={() => setModal('team')}
           >
-            <Settings2 size={17} />팀 설정
+            <Settings2 size={17} />
+            설정
             <ChevronRight size={15} />
           </button>
-          <div className="version">
-            Pixel Office <span>v0.1</span>
-          </div>
         </div>
       </aside>
       <div className="workspace">
@@ -1193,9 +1189,7 @@ export function App() {
                     : '오피스'
                   : view === 'history'
                     ? '작업 기록'
-                    : view === 'records'
-                      ? '자동 기록'
-                      : '우리 팀'}
+                    : '자동 기록'}
             </strong>
           </div>
           <div className="topbar-right">
@@ -1220,22 +1214,11 @@ export function App() {
                 ))}
               </div>
             )}
-            <button
-              className="open-workspace"
-              aria-label="전체 작업 기록 열기"
-              onClick={() => {
-                setHistoryScope('all');
-                setView('history');
-              }}
-            >
-              <History size={16} />
-              <span>작업 기록</span>
-            </button>
-            {health?.features?.agentLauncher && (
+            {health?.features?.agentLauncher && view === 'office' && (
               <button
                 className="open-workspace"
                 aria-label={nativeMode ? '새 터미널 세션 작성' : '새 작업 작성'}
-                disabled={!project || view === 'overview' || view === 'records'}
+                disabled={!project}
                 onClick={() => {
                   setWorkspaceOpen(false);
                   setResumeSessionId(undefined);
@@ -1248,47 +1231,34 @@ export function App() {
                 <span>{nativeMode ? '새 세션' : '새 작업'}</span>
               </button>
             )}
-            <button
-              className="open-workspace"
-              aria-label="코드 · 터미널"
-              aria-expanded={workspaceOpen}
-              disabled={!project || view === 'overview' || view === 'records'}
-              title={
-                view === 'overview'
-                  ? '프로젝트 오피스에서 코드와 터미널을 열 수 있어요.'
-                  : undefined
-              }
-              onClick={() => {
-                setLauncherOpen(false);
-                setResumeSessionId(undefined);
-                setWorkspaceOpen((v) => !v);
-              }}
-            >
-              <Code2 size={16} />
-              <span>코드 · 터미널</span>
-            </button>
-            <button
-              className="open-workspace"
-              aria-label="하네스"
-              disabled={!project || view === 'overview' || view === 'records'}
-              title="이 레포의 앱 작업에 쓸 플러그인과 스킬"
-              onClick={() => setHarnessOpen(true)}
-            >
-              <Puzzle size={16} />
-              <span>하네스</span>
-            </button>
-            <span className="connection-pill">
-              <span className="presence online" />
-              {health?.demo ? '데모' : '로컬 연결'}
-            </span>
-            <button
-              className="icon-button"
-              aria-label="팀 설정 열기"
-              onClick={() => setModal('team')}
-            >
-              <Settings2 size={18} />
-            </button>
-            <span className="user-avatar">나</span>
+            {view === 'office' && (
+              <button
+                className="open-workspace"
+                aria-label="코드 · 터미널"
+                aria-expanded={workspaceOpen}
+                disabled={!project}
+                onClick={() => {
+                  setLauncherOpen(false);
+                  setResumeSessionId(undefined);
+                  setWorkspaceOpen((v) => !v);
+                }}
+              >
+                <Code2 size={16} />
+                <span>코드 · 터미널</span>
+              </button>
+            )}
+            {view === 'office' && !nativeMode && (
+              <button
+                className="open-workspace"
+                aria-label="하네스"
+                disabled={!project}
+                title="이 레포의 앱 작업에 쓸 플러그인과 스킬"
+                onClick={() => setHarnessOpen(true)}
+              >
+                <Puzzle size={16} />
+                <span>하네스</span>
+              </button>
+            )}
           </div>
         </header>
         {view !== 'office' && workDock}
@@ -1315,7 +1285,7 @@ export function App() {
             </button>
           </div>
         )}
-        {view === 'office' && (
+        {view === 'office' && (!nativeMode || observation.warnings.length > 0) && (
           <div className="office-source" aria-label="세션 감지 상태">
             <span>
               {observation.scanning
@@ -1487,27 +1457,6 @@ export function App() {
               await refreshRuns();
             }}
           />
-        ) : view === 'team' ? (
-          <main className="secondary-page">
-            <div className="page-heading">
-              <div>
-                <h1>우리 팀</h1>
-                <p>동료마다 잘 맞는 모델과 역할을 정해주세요.</p>
-              </div>
-            </div>
-            <TeamPanel
-              team={team}
-              onChange={setTeam}
-              implementer={implementer}
-              onRoleChange={setImplementer}
-              disabled={busy}
-            />
-            <TerminalHookSettings />
-            <button className="primary" onClick={() => setView('office')}>
-              <Check size={16} />
-              오피스로 돌아가기
-            </button>
-          </main>
         ) : (
           <main className="secondary-page">
             <div className="page-heading">
@@ -1522,6 +1471,10 @@ export function App() {
               </div>
               <button onClick={() => setView('office')}>오피스로 돌아가기</button>
             </div>
+            <button className="text-button" onClick={() => setView('records')}>
+              <ScrollText size={15} />
+              자동 기록 {automatedCount}
+            </button>
             <button className="text-button" onClick={() => setCleanupOpen(true)}>
               작업 폴더 정리
             </button>
@@ -1548,7 +1501,9 @@ export function App() {
                       </span>
                       <span>
                         <strong>
-                          {r.origin?.kind === 'slack' && <span className="origin-badge">Slack</span>}
+                          {r.origin?.kind === 'slack' && (
+                            <span className="origin-badge">Slack</span>
+                          )}
                           {r.parentRunId ? '추가 요청 · ' : ''}
                           {r.prompt}
                         </strong>

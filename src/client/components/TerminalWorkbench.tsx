@@ -205,6 +205,8 @@ export function TerminalWorkbench({
   );
   const history = sessions.filter(
     (s) =>
+      // Team-run implementer/reviewer sessions are resumed from team work, not listed here.
+      !s.managed &&
       (!s.launched || !agents.some((a) => a.id === s.launched?.launchId)) &&
       `${s.provider} ${s.label ?? ''} ${s.prompt}`.toLowerCase().includes(filter),
   );

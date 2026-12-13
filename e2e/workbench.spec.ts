@@ -44,7 +44,7 @@ test('one composer starts work, follows up, and preserves a separate new-task dr
   await expect(page.locator('.run-result')).toContainText('중단됨');
   await composer.getByLabel('지시 대상').selectOption('new');
   await expect(composer.getByLabel('작업 내용', { exact: true })).toHaveValue('새 작업 초안');
-  await page.getByRole('button', { name: '전체 작업 기록 열기' }).click();
+  await page.getByRole('button', { name: /^작업 기록/ }).click();
   await page.getByRole('button', { name: '오피스로 돌아가기', exact: true }).click();
   await expect(composer.getByLabel('작업 내용', { exact: true })).toHaveValue('새 작업 초안');
   await page.getByRole('button', { name: '터미널 모드', exact: true }).click();
@@ -217,7 +217,7 @@ test('an accepted send clears its original draft after navigating away', async (
   });
   await composer.getByRole('button', { name: '작업 시작', exact: true }).click();
   await received;
-  await page.getByRole('button', { name: '전체 작업 기록 열기' }).click();
+  await page.getByRole('button', { name: /^작업 기록/ }).click();
   await expect(composer).toHaveCount(0);
   release();
   await page.getByRole('button', { name: '작업 중단', exact: true }).click();

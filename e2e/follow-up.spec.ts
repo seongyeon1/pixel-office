@@ -62,7 +62,7 @@ test('bundle history is discoverable from a member repo and follow-ups survive r
       .getByRole('dialog')
       .getByRole('button', { name: '프로젝트 연결', exact: true })
       .click();
-    await page.getByRole('button', { name: '전체 작업 기록 열기' }).click();
+    await page.getByRole('button', { name: /^작업 기록/ }).click();
     await expect(page.locator('.history-list')).toContainText('묶음 기록 원본 요청');
     await page.getByLabel('작업 기록 범위').selectOption('project');
     await expect(page.locator('.history-list')).toContainText('묶음 기록 원본 요청');
@@ -94,7 +94,7 @@ test('bundle history is discoverable from a member repo and follow-ups survive r
       '회귀 테스트 추가 요청',
     );
     await page.screenshot({ path: info.outputPath('follow-up.png'), fullPage: true });
-    await page.getByRole('button', { name: '전체 작업 기록 열기', exact: true }).click();
+    await page.getByRole('button', { name: /^작업 기록/ }).click();
     await expect(page.locator('.history-list')).toContainText('묶음 기록 원본 요청');
     await expect(page.locator('.history-list')).toContainText('추가 요청 · 회귀 테스트 추가 요청');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -123,7 +123,7 @@ test('bundle history is discoverable from a member repo and follow-ups survive r
     };
     await chooseOther();
     await expect(page.locator('.current-task')).toContainText('나중에 선택한 작업');
-    await page.getByRole('button', { name: '전체 작업 기록 열기' }).click();
+    await page.getByRole('button', { name: /^작업 기록/ }).click();
     let releaseOld!: () => void;
     let releaseNew!: () => void;
     let oldRequested!: () => void;

@@ -57,6 +57,12 @@ export function AttentionBoard({
   onOpen: (root: string, worker: ProjectWorker) => void;
 }) {
   const [chime, setChime] = useState(chimeEnabled);
+  // Each group shows a few rows so a pile of reports cannot push the floor away.
+  const [expanded, setExpanded] = useState<string[]>([]);
+  // On a phone the board sits above the floor; only who waits on a person is listed up front.
+  const [narrow] = useState(() => matchMedia('(max-width: 1100px)').matches);
+  const base = (key: string) => (narrow && key !== 'waiting' ? 0 : 5);
+  const limitOf = (key: string) => (expanded.includes(key) ? Infinity : base(key));
   const workers = rooms.flatMap((r) => r.workers);
   const since = (w: ProjectWorker) => w.session?.attention?.since ?? w.updatedAt;
   const groups = [
@@ -107,7 +113,7 @@ export function AttentionBoard({
           </h3>
           {g.rows.length ? (
             <ul>
-              {g.rows.slice(0, 20).map((w) => (
+              {g.rows.slice(0, limitOf(g.key)).map((w) => (
                 <li key={w.id}>
                   <button
                     aria-label={`${g.title} ${w.provider === 'codex' ? 'Codex' : 'Claude'} ${w.label} 열기`}
@@ -133,9 +139,25 @@ export function AttentionBoard({
                 </li>
               ))}
             </ul>
-          ) : (
-            <p>{g.empty}</p>
+          ) : null}
+          {g.rows.length > base(g.key) && (
+            <button
+              className="attention-more"
+              aria-expanded={expanded.includes(g.key)}
+              onClick={() =>
+                setExpanded((keys) =>
+                  keys.includes(g.key) ? keys.filter((k) => k !== g.key) : [...keys, g.key],
+                )
+              }
+            >
+              {expanded.includes(g.key)
+                ? '접기'
+                : base(g.key)
+                  ? `${g.rows.length - 5}명 더 보기`
+                  : `${g.rows.length}명 보기`}
+            </button>
           )}
+          {!g.rows.length && <p>{g.empty}</p>}
         </section>
       ))}
     </aside>

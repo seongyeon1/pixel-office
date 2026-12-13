@@ -267,3 +267,13 @@ test('away coworkers never wander to the lounge', () => {
   for (let clock = 0; clock < LOUNGE_CYCLE * 20; clock += 5000)
     expect(placements(away, L, clock).get('idle')!.kind).toBe('desk');
 });
+
+test('a single-column floor leaves out the meeting room and lounge but keeps the records room', () => {
+  const L = floorLayout([{ root: '/r', lanes: [lane('/r', ['a', 'b'])] }], 360);
+  expect(L.cells.map((c) => c.key)).toEqual([RECORDS, '/r']);
+  expect(L.meeting).toEqual([]);
+  expect(L.lounge).toEqual([]);
+  // Nobody is sent to a room that is not there.
+  const kinds = [...placements([], L, 0).values()].map((p) => p.kind);
+  expect(kinds).not.toContain('meeting');
+});

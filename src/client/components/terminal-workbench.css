@@ -49,10 +49,6 @@
   padding-inline: 16px;
   flex-shrink: 0;
 }
-.native-mode .topbar-right > .connection-pill,
-.native-mode .topbar-right > .user-avatar {
-  display: none;
-}
 .native-mode .office-source {
   min-height: 24px;
   flex-shrink: 0;
