@@ -91,7 +91,7 @@ function observedWorker(s: ObservedSession, seen: Seen, now: number): ProjectWor
       : away
         ? `자리 비움 · ${lastSeen(s.updatedAt, now)}`
         : s.status === 'active'
-          ? activityLabels[s.activity]
+          ? (s.action ?? activityLabels[s.activity])
           : s.status === 'idle'
             ? '응답 완료 · 대기'
             : '상태 확인 필요',

@@ -67,6 +67,7 @@ import type { ProjectWorker } from './overview/projects';
 import { ResumeDock } from './components/SessionResume';
 import { AgentLauncher } from './components/AgentLauncher';
 import { ObservedOffice } from './components/ObservedOffice';
+import { useAttentionAlert } from './overview/attention';
 import { RepositoryList, repositoryName } from './components/RepositoryList';
 const WorkspacePanel = lazy(() => import('./workspace/WorkspacePanel'));
 // `unavailable` carries why no run can start here (not a repository, no commit, missing path).
@@ -112,6 +113,7 @@ export function App() {
     scanning: false,
     warnings: [],
   });
+  useAttentionAlert(observation.sessions, allRuns, !!observation.scannedAt);
   // Which kind of coworker the office inspector shows: the app's own run, or an observed session.
   const [runFocus, setRunFocus] = useState(false);
   const [composerStates, setComposerStates] = useState<Record<string, ComposerState>>({});

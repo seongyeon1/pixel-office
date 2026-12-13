@@ -297,7 +297,7 @@ test('existing sessions are discovered by repo and show live tools without execu
     };
     await expect(movingAgent).toHaveAttribute('data-activity', 'executing');
     const desk = await deskBox();
-    await expect(movingAgent.locator('.floor-caption')).toHaveText('명령 실행');
+    await expect(movingAgent.locator('.floor-caption')).toHaveText('npm test 실행 중');
     await page.getByRole('tab', { name: '작업 내역', exact: true }).click();
     await expect(page.locator('.observed-inspector')).toContainText('npm test');
     await expect(page.locator('.session-task-card')).toContainText('기록 · 이어가기');

@@ -9,6 +9,7 @@ import { RetiredSessions } from '../components/RetiredSessions';
 import { FloorMap } from '../floor/FloorMap';
 import { byDepartment, departmentOf, OTHER } from '../floor/departments';
 import { DepartmentPanel } from './DepartmentPanel';
+import { AttentionBoard } from './AttentionBoard';
 import { api } from '../api';
 import { markSeen, useSeenReports } from '../floor/seen';
 import { useClock } from '../floor/clock';
@@ -112,8 +113,6 @@ export function ProjectMap({
   );
   const roster = useMemo(() => rooms.flatMap((r) => r.workers.map((w) => w.id)), [rooms]);
   const onDuty = roster.length;
-  const waiting = rooms.reduce((sum, room) => sum + room.waitingCount, 0);
-  const reports = rooms.reduce((sum, room) => sum + room.reportCount, 0);
   const today = dayKey(new Date());
   const todayTokens = observation.sessions.reduce(
     (sum, s) => sum + (s.tokens?.byDay[today] ?? 0),
@@ -145,12 +144,6 @@ export function ProjectMap({
         </span>
         <span>
           근무 중 <strong>{onDuty}</strong>
-        </span>
-        <span className={waiting ? 'summary-waiting' : ''}>
-          응답 필요 <strong>{waiting}</strong>
-        </span>
-        <span className={reports ? 'summary-report' : ''}>
-          보고 <strong>{reports}</strong>
         </span>
         <span title="관측 중인 Claude·Codex 세션 기록에서 센 오늘 토큰(입력·캐시·출력 합계)">
           오늘 토큰 <strong>{formatTokens(todayTokens)}</strong>
@@ -221,37 +214,34 @@ export function ProjectMap({
           ))}
         </details>
       )}
-      {visible.length ? (
-        <FloorMap
-          rooms={visible}
-          departmentOf={departmentFor}
-          merging={{ ...merging, roots: rooms.map((r) => r.root) }}
-          roster={roster}
-          ready={!!observation.scannedAt}
-          clock={clock}
-          onOpen={open}
-          onOpenRoom={(root) => onOpen(root)}
-        />
-      ) : (
-        <section className="project-map-empty">
-          <Map size={32} />
-          <h2>
-            {rooms.length ? '조건에 맞는 프로젝트가 없어요' : '프로젝트를 연결해 맵을 채워보세요'}
-          </h2>
-          <p>
-            {rooms.length
-              ? '검색어나 활동 필터를 바꾸면 다른 공간도 볼 수 있어요.'
-              : '연결한 폴더와 자동 감지된 에이전트 세션이 여기에 모입니다.'}
-          </p>
-          {!rooms.length && <button onClick={onConnect}>프로젝트 연결</button>}
-        </section>
-      )}
-      <p className="project-map-legend">
-        <span className="legend-mark question">?</span> 질문이나 승인을 기다려요
-        <span className="legend-mark guess">?</span> 승인 대기로 보여요
-        <span className="legend-mark report">!</span> 작업을 끝내고 보고가 있어요 · 캐릭터를 누르면
-        해당 동료의 작업을 엽니다.
-      </p>
+      <div className="project-map-body">
+        {visible.length ? (
+          <FloorMap
+            rooms={visible}
+            departmentOf={departmentFor}
+            merging={{ ...merging, roots: rooms.map((r) => r.root) }}
+            roster={roster}
+            ready={!!observation.scannedAt}
+            clock={clock}
+            onOpen={open}
+            onOpenRoom={(root) => onOpen(root)}
+          />
+        ) : (
+          <section className="project-map-empty">
+            <Map size={32} />
+            <h2>
+              {rooms.length ? '조건에 맞는 프로젝트가 없어요' : '프로젝트를 연결해 맵을 채워보세요'}
+            </h2>
+            <p>
+              {rooms.length
+                ? '검색어나 활동 필터를 바꾸면 다른 공간도 볼 수 있어요.'
+                : '연결한 폴더와 자동 감지된 에이전트 세션이 여기에 모입니다.'}
+            </p>
+            {!rooms.length && <button onClick={onConnect}>프로젝트 연결</button>}
+          </section>
+        )}
+        <AttentionBoard rooms={rooms} clock={clock} onOpen={open} />
+      </div>
       {departed.length > 0 && (
         <details className="departed-list">
           <summary>최근 퇴근 {departed.length}명</summary>

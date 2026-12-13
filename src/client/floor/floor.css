@@ -595,6 +595,22 @@
 .floor-worker.working:not(.walking)[data-place='desk'] .floor-sprite .pixel-worker {
   animation: floor-type 0.8s steps(2) infinite;
 }
+/* The desk pose follows the tool: quick keys when running commands, a slow lean when reading. */
+.floor-worker.working:not(.walking)[data-place='desk'][data-activity='executing']
+  .floor-sprite
+  .pixel-worker {
+  animation-duration: 0.4s;
+}
+.floor-worker.working:not(.walking)[data-place='desk'][data-activity='reading']
+  .floor-sprite
+  .pixel-worker {
+  animation: floor-read 1.6s steps(2) infinite;
+}
+@keyframes floor-read {
+  50% {
+    transform: translateX(1px) rotate(-3deg);
+  }
+}
 /* A small white name plate under the character, like the desk plates of the first office. */
 .floor-name {
   max-width: 62px;

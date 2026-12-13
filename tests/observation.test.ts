@@ -424,6 +424,8 @@ test('raises attention for pending questions, plan approval and long silent tool
   expect(by('plan').attention).toMatchObject({ kind: 'approval', certain: true });
   expect(by('cq').attention).toMatchObject({ kind: 'question', certain: true });
   expect(by('bash').attention).toBeNull();
+  // The running tool becomes the sentence under the character; a finished session has none.
+  expect(by('bash').action).toBe('명령 실행 중');
   now += 61000;
   await observer.scan();
   expect(by('bash').attention).toMatchObject({ kind: 'approval', certain: false });
@@ -438,6 +440,7 @@ test('raises attention for pending questions, plan approval and long silent tool
   await observer.scan();
   expect(by('ask').attention).toBeNull();
   expect(by('bash').attention).toBeNull();
+  expect(by('bash').action).toBeUndefined();
   observer.close();
 });
 

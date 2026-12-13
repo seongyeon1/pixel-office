@@ -319,7 +319,7 @@ export function ObservedOffice({
                           ? s.attention.kind === 'approval'
                             ? '승인 필요'
                             : '답변 필요'
-                          : activityLabels[s.activity]}
+                          : (s.action ?? activityLabels[s.activity])}
                       </em>
                     </strong>
                     <span className="observed-prompt">

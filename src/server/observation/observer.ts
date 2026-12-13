@@ -14,6 +14,7 @@ import type {
   ObservedWorktree,
 } from '../../shared/contracts.js';
 import { dayKey } from '../../shared/tokens.js';
+import { describeAction } from '../../shared/actions.js';
 const exec = promisify(execFile);
 type RecordValue = Record<string, any>;
 type Tokens = { input: number; cached: number; output: number };
@@ -869,7 +870,13 @@ export function createObservation(options: Options = {}) {
           const { events, ...summary } = c.info;
           const parentId = c.subagent ? leads.get(`${c.provider}:${c.parentKey}`) : undefined;
           const projectPath = summary.worktree ? summary.projectPath : outer(summary.projectPath);
-          return { ...summary, projectPath, ...(parentId ? { parentId } : {}) };
+          const action = summary.status === 'active' ? describeAction(events.at(-1)) : undefined;
+          return {
+            ...summary,
+            projectPath,
+            ...(parentId ? { parentId } : {}),
+            ...(action ? { action } : {}),
+          };
         })
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
       scannedAt,

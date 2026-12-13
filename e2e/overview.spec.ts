@@ -164,6 +164,13 @@ test('whole map is one office floor: worktree desks, raised hands, reports and g
     await expect(worker(roots[0], 'campus-a0')).not.toHaveAttribute('data-mark', /.+/);
     await expect(notes).toContainText('응답 필요 1', { timeout: 20000 });
     await expect(worker(roots[2], 'campus-ask')).toHaveAttribute('data-mark', 'question');
+    // The board lists who waits on a person first, and the tab title counts them.
+    const board = page.getByRole('complementary', { name: '동료 현황 보드' });
+    await expect(board.getByRole('region', { name: '응답 필요' })).toContainText(
+      /응답 필요 1.*질문 있어요/,
+    );
+    await expect(board.getByRole('region', { name: '보고' })).toContainText('보고 1');
+    await expect(page).toHaveTitle(/^\(1\) /);
     await expect(worker(roots[2], 'campus-old')).toHaveCount(0);
     // Hook-started work never takes a desk or raises a report; running work sits in the records room.
     await expect(page.getByLabel('기록실', { exact: true })).toContainText('작성 중 1');
@@ -355,6 +362,47 @@ test('whole map shows app approvals and opens the managed task without mixing ex
       'title',
       root,
     );
+  } finally {
+    await page.request.post(`/api/runs/${run.id}/cancel`, { headers: { origin }, data: {} });
+  }
+});
+
+test('an app approval is answered right on the map board', async ({ page }) => {
+  const { defaultTeam } = await import('../src/shared/contracts');
+  const root = await realpath((await readFile('.pixel/e2e-project.txt', 'utf8')).trim());
+  await page.goto('/#token=e2e-token');
+  const origin = new URL(page.url()).origin;
+  await page.request.post('/api/projects/inspect', { headers: { origin }, data: { path: root } });
+  const response = await page.request.post('/api/runs', {
+    headers: { origin },
+    data: {
+      projectPath: root,
+      prompt: '보드 승인 테스트',
+      mode: 'codex',
+      implementer: 'codex',
+      team: defaultTeam(),
+    },
+  });
+  expect(response.ok()).toBe(true);
+  const run = await response.json();
+  try {
+    await page.getByRole('button', { name: '전체 맵', exact: true }).click();
+    const waiting = page
+      .getByRole('complementary', { name: '동료 현황 보드' })
+      .getByRole('region', { name: '응답 필요' });
+    await expect(waiting.getByRole('heading', { name: '승인 필요' })).toBeVisible({
+      timeout: 20000,
+    });
+    const first = (await (await page.request.get(`/api/runs/${run.id}`)).json()).interactions[0];
+    await waiting.getByRole('button', { name: '승인', exact: true }).first().click();
+    // The answered request leaves the board and the run no longer holds it.
+    await expect
+      .poll(async () =>
+        (await (await page.request.get(`/api/runs/${run.id}`)).json()).interactions.some(
+          (i: { id: string }) => i.id === first.id,
+        ),
+      )
+      .toBe(false);
   } finally {
     await page.request.post(`/api/runs/${run.id}/cancel`, { headers: { origin }, data: {} });
   }
