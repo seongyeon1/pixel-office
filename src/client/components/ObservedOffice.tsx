@@ -33,6 +33,7 @@ import { PixelWorker } from '../office/PixelWorker';
 import { SessionChat } from './SessionChat';
 import { RetiredSessions } from './RetiredSessions';
 import { repositoryName } from './RepositoryList';
+import { formatTokens } from '../../shared/tokens';
 import {
   TerminalHookHint,
   TerminalQuestionCard,
@@ -562,6 +563,12 @@ export function ObservedOffice({
                         <dd>{selected.model || '로그에서 확인되지 않음'}</dd>
                         <dt>작업 폴더</dt>
                         <dd>{selected.cwd}</dd>
+                        <dt>토큰</dt>
+                        <dd>
+                          {selected.tokens
+                            ? `${formatTokens(selected.tokens.input + selected.tokens.cached + selected.tokens.output)} · 입력 ${formatTokens(selected.tokens.input)} · 캐시 ${formatTokens(selected.tokens.cached)} · 출력 ${formatTokens(selected.tokens.output)}`
+                            : '기록 없음'}
+                        </dd>
                         <dt>프로세스</dt>
                         <dd>
                           {selected.processAlive === true

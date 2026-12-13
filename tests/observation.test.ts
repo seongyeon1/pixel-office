@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { createObservation, parseRecord } from '../src/server/observation/observer.js';
+import { dayKey } from '../src/shared/tokens.js';
 const timestamp = new Date().toISOString();
 test('normalizes Codex tools, completion and metadata without exposing reasoning', () => {
   expect(
@@ -613,5 +614,96 @@ test('folders outside git join the observed folder around them, but never the ho
   } finally {
     process.env.HOME = home;
   }
+  observer.close();
+});
+test('counts tokens across a long log once per Claude message and by Codex running total', async () => {
+  const f = await fixture();
+  const yesterday = new Date(Date.now() - 86400000).toISOString();
+  const assistant = (id: string, output: number, at = timestamp) =>
+    line({
+      timestamp: at,
+      type: 'assistant',
+      sessionId: 'a1',
+      cwd: f.repo,
+      message: {
+        id,
+        content: [{ type: 'text', text: 'x' }],
+        usage: { input_tokens: 10, cache_read_input_tokens: 100, output_tokens: output },
+      },
+    });
+  // m1 repeats per content block; the filler pushes m2 into the middle the tail read skips.
+  const filler = line({ timestamp, type: 'user', message: { content: 'y'.repeat(700000) } });
+  await writeFile(
+    join(f.claudeHome, 'projects', 'a.jsonl'),
+    assistant('m1', 5, yesterday) +
+      assistant('m1', 5, yesterday) +
+      filler +
+      assistant('m2', 7) +
+      filler +
+      assistant('m3', 1),
+  );
+  const total = (input: number, cached: number, output: number) => ({
+    timestamp,
+    type: 'event_msg',
+    payload: {
+      type: 'token_count',
+      info: {
+        total_token_usage: {
+          input_tokens: input,
+          cached_input_tokens: cached,
+          output_tokens: output,
+          total_tokens: input + output,
+        },
+      },
+    },
+  });
+  await writeFile(
+    join(f.codexHome, 'sessions', 'rollout.jsonl'),
+    line({ timestamp, type: 'session_meta', payload: { id: 'c1', cwd: f.repo } }) +
+      line({ ...total(100, 40, 10), timestamp: yesterday }) +
+      line(total(300, 200, 30)) +
+      line(total(300, 200, 30)),
+  );
+  const observer = createObservation(f);
+  await observer.scan();
+  const tokens = (p: string) => observer.list().sessions.find((s) => s.provider === p)!.tokens;
+  const today = dayKey(new Date());
+  const before = dayKey(new Date(yesterday));
+  expect(tokens('claude')).toEqual({
+    input: 30,
+    cached: 300,
+    output: 13,
+    byDay: { [before]: 115, [today]: 228 },
+  });
+  expect(tokens('codex')).toEqual({
+    input: 100,
+    cached: 200,
+    output: 30,
+    byDay: { [before]: 110, [today]: 220 },
+  });
+  observer.close();
+});
+
+test('a log with thousands of messages counts each once while keeping only recent ids', async () => {
+  const f = await fixture();
+  const timestamp = new Date().toISOString();
+  const row = (i: number) =>
+    line({
+      timestamp,
+      type: 'assistant',
+      sessionId: 'many',
+      cwd: f.repo,
+      message: { id: `m${i}`, content: [], usage: { input_tokens: 1, output_tokens: 1 } },
+    });
+  // Each message repeats on the next row, as Claude logs one row per content block.
+  const rows = Array.from({ length: 2500 }, (_, i) => row(i) + row(i)).join('');
+  const filler = line({ timestamp, type: 'user', message: { content: 'y'.repeat(600000) } });
+  await writeFile(join(f.claudeHome, 'projects', 'many.jsonl'), rows + filler + row(2499));
+  const observer = createObservation(f);
+  await observer.scan();
+  expect(observer.list().sessions.find((s) => s.sessionId === 'many')!.tokens).toMatchObject({
+    input: 2500,
+    output: 2500,
+  });
   observer.close();
 });

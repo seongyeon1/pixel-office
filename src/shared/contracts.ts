@@ -307,6 +307,14 @@ export interface ObservedSession {
   automated?: boolean;
   // Name of the repository behind origin, e.g. langconnect-enterprise.
   repoName?: string;
+  tokens?: ObservedTokens;
+}
+// Tokens read from the session log. input excludes cached input; byDay is keyed by dayKey().
+export interface ObservedTokens {
+  input: number;
+  cached: number;
+  output: number;
+  byDay: Record<string, number>;
 }
 export interface ObservationSnapshot {
   sessions: ObservedSession[];

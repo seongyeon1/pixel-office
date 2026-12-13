@@ -12,6 +12,7 @@ import { DepartmentPanel } from './DepartmentPanel';
 import { api } from '../api';
 import { markSeen, useSeenReports } from '../floor/seen';
 import { useClock } from '../floor/clock';
+import { dayKey, formatTokens } from '../../shared/tokens';
 const since = (iso: string, now: number) => {
   const min = Math.max(1, Math.round((now - Date.parse(iso)) / 60000));
   return min < 60
@@ -113,6 +114,11 @@ export function ProjectMap({
   const onDuty = roster.length;
   const waiting = rooms.reduce((sum, room) => sum + room.waitingCount, 0);
   const reports = rooms.reduce((sum, room) => sum + room.reportCount, 0);
+  const today = dayKey(new Date());
+  const todayTokens = observation.sessions.reduce(
+    (sum, s) => sum + (s.tokens?.byDay[today] ?? 0),
+    0,
+  );
   const departed = visible
     .flatMap((room) => room.offDuty)
     .filter((w) => w.session && clock - Date.parse(w.updatedAt) < 86400000)
@@ -145,6 +151,9 @@ export function ProjectMap({
         </span>
         <span className={reports ? 'summary-report' : ''}>
           보고 <strong>{reports}</strong>
+        </span>
+        <span title="관측 중인 Claude·Codex 세션 기록에서 센 오늘 토큰(입력·캐시·출력 합계)">
+          오늘 토큰 <strong>{formatTokens(todayTokens)}</strong>
         </span>
         <small>
           {observation.scanning
